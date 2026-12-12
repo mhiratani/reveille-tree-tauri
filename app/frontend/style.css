@@ -73,12 +73,12 @@ select:focus { outline: none; border-color: var(--accent); }
 #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* トップバー:リポジトリ名と現在のブランチ */
 #topbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; background: var(--bar-bg); border-bottom: 1px solid var(--border); min-height: 44px; }
-#repoName { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#repoName { font-size: 18px; font-weight: 700; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 現在のブランチ:リポジトリ名の右に「現在のブランチ: 名前」と文字で出す */
 #headBranch { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; font-size: 13px; }
 #headBranch[hidden] { display: none; }
 .hb-label { color: var(--muted); }
-.hb-name { font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; }
+.hb-name { font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; }
 .hb-note { color: var(--muted); font-size: 12px; }
 #repoName + #headBranch { margin-left: 8px; padding-left: 14px; border-left: 1px solid rgba(var(--tint), .25); }
 
