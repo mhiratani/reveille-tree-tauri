@@ -86,10 +86,11 @@ function renderTopbar() {
 	el.hidden = !repo;
 	if (!repo) return;
 	const head: Head = refs?.head ?? repo.head;
-	el.classList.toggle('detached', head.kind === 'detached');
-	el.textContent = head.kind === 'branch' ? `⎇ ${head.name}`
-		: head.kind === 'unborn' ? `⎇ ${head.name}(コミットなし)`
-		: `HEAD ${head.hash.slice(0, 8)}`;
+	const [label, name, note] = head.kind === 'branch' ? ['現在のブランチ', head.name, '']
+		: head.kind === 'unborn' ? ['現在のブランチ', head.name, '(コミットなし)']
+		: ['HEAD', head.hash.slice(0, 8), '(ブランチから切り離し中)'];
+	el.replaceChildren(h('span', 'hb-label', `${label}:`), h('span', 'hb-name', name));
+	if (note) el.append(h('span', 'hb-note', note));
 }
 
 // ---------- ボトムバー ----------

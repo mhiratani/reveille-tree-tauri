@@ -74,9 +74,13 @@ select:focus { outline: none; border-color: var(--accent); }
 /* トップバー:リポジトリ名と現在のブランチ */
 #topbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; background: var(--bar-bg); border-bottom: 1px solid var(--border); min-height: 44px; }
 #repoName { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#headBranch { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--grad); color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(116, 100, 240, .3); white-space: nowrap; }
+/* 現在のブランチ:リポジトリ名の右に「現在のブランチ: 名前」と文字で出す */
+#headBranch { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; font-size: 13px; }
 #headBranch[hidden] { display: none; }
-#headBranch.detached { background: var(--input-bg); color: var(--fg); border: 1px solid var(--border); box-shadow: none; font-family: var(--mono); }
+.hb-label { color: var(--muted); }
+.hb-name { font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; }
+.hb-note { color: var(--muted); font-size: 12px; }
+#repoName + #headBranch { margin-left: 8px; padding-left: 14px; border-left: 1px solid rgba(var(--tint), .25); }
 
 /* 列の見出しと履歴の行は同じ列幅にする */
 #columns, .row { display: grid; grid-template-columns: var(--graph-w) minmax(200px, 1fr) 130px 150px 76px; }
