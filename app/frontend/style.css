@@ -126,7 +126,7 @@ select:focus { outline: none; border-color: var(--accent); }
 /* 最後に見えている列の右の境界は出さない */
 :root[data-hide-commit][data-hide-author] .c-date .col-resize, :root[data-hide-commit] .c-author .col-resize, :root[data-hide-date][data-hide-author][data-hide-commit] .c-desc .col-resize { display: none; }
 #columns { padding: 0 12px 0 0; border-bottom: 1px solid rgba(var(--tint), .25); font-size: 12px; font-weight: 600; color: rgb(var(--tint)); background: rgba(var(--tint), .06); }
-#columns > div { padding: 6px 8px; overflow: hidden; white-space: nowrap; }
+#columns > div { padding: 6px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
 #history { flex: 1; overflow: auto; position: relative; }
 /* 検索:列の見出しのすぐ下、右端に浮かべる */
 #main { position: relative; }
