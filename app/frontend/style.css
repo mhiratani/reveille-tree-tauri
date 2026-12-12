@@ -63,7 +63,7 @@ select:focus { outline: none; border-color: var(--accent); }
 /* トップバーのボタンは説明を下に、ボトムバーのボタンは上に出す */
 #topbar .icon-btn .tip { left: 0; top: calc(100% + 6px); }
 #bottombar .icon-btn .tip { right: 0; bottom: calc(100% + 6px); }
-#bottombar .icon-btn[hidden] { display: none; }
+#topbar .icon-btn[hidden], #bottombar .icon-btn[hidden] { display: none; }
 /* リモートブランチの表示中は雲をアクセント色で薄く塗り、隠している間は斜線の雲を薄く出す */
 #remoteToggle .off, #remoteToggle[aria-pressed="false"] .on { display: none; }
 #remoteToggle[aria-pressed="false"] .off { display: block; opacity: .55; }
