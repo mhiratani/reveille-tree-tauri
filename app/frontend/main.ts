@@ -137,13 +137,14 @@ function renderRemoteToggle() {
 
 // ---------- 履歴 ----------
 
-function query(): LogQuery {
+/** `loaded` は読み込み済みの行。続きを読むときは、その次から読む */
+function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
 	return {
-		maxCount: PAGE, skip: rows.filter(r => r.item.kind === 'commit').length, order: 'date',
+		maxCount: PAGE, skip: loaded.filter(x => x.item.kind === 'commit').length, order: 'date',
 		branches: branch ? [branch] : [],
-		remotes: saved.showRemotes ? (refs?.remotes.map(r => r.name) ?? []) : [],
+		remotes: saved.showRemotes ? (r?.remotes.map(x => x.name) ?? []) : [],
 		tags: true, reflog: false, firstParent: false, mailmap: false, signature: false,
-		workingChanges: true, untracked: true, stashes: true, cursor
+		workingChanges: true, untracked: true, stashes: true, cursor: from
 	};
 }
 
@@ -158,17 +159,15 @@ async function loadHistory(more: boolean) {
 	if (!repo) return;
 	const token = ++loading;
 	const path = repo.root;
-	if (!more && rows.length === 0) $('rows').hidden = true;
 	setBusy(true);
+	// 読み直しても、新しい履歴が届くまでは今の表示をそのまま残す(読み直しが重なっても空にならない)
 	try {
-		if (!more) {
-			refs = await invoke<Refs>('list_refs', { repo: path });
-			rows = [];
-			cursor = null;
-		}
-		const page = await invoke<CommitPage>('list_commits', { repo: path, query: query() });
+		const nextRefs = more ? refs : await invoke<Refs>('list_refs', { repo: path });
+		const base = more ? rows : [];
+		const page = await invoke<CommitPage>('list_commits', { repo: path, query: query(nextRefs, base, more ? cursor : null) });
 		if (token !== loading) return;
-		rows = rows.concat(page.rows);
+		refs = nextRefs;
+		rows = base.concat(page.rows);
 		cursor = page.cursor;
 		$('more').hidden = !page.hasMore;
 	} catch (e) {
@@ -176,7 +175,6 @@ async function loadHistory(more: boolean) {
 	}
 	if (token !== loading) return;
 	setBusy(false);
-	$('rows').hidden = false;
 	renderTopbar();
 	renderBranchFilter();
 	renderRows();
@@ -448,6 +446,11 @@ async function openRepo(path: string) {
 	save();
 	branch = '';
 	unselect();
+	// 別のリポジトリの履歴は残さず、読み込み中を出す
+	refs = null;
+	rows = [];
+	cursor = null;
+	renderRows();
 	renderRepos();
 	renderTopbar();
 	$('history').scrollTop = 0;
