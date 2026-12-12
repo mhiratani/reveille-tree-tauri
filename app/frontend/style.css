@@ -293,10 +293,10 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .ctx-menu { position: fixed; z-index: 90; min-width: 220px; max-width: 360px; padding: 6px; background: var(--bg); border: 1px solid rgba(var(--tint), .25); border-radius: 12px; box-shadow: var(--shadow-pop); animation: pop-in .12s ease-out; }
 .ctx-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctx-item { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font-size: 12.5px; }
-.ctx-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.ctx-item:hover:not(:disabled) { background: rgba(var(--tint), .09); }
 /* 取り消せない操作は、塗らずに赤の太字で示す(ボタンの button.danger の塗りを打ち消す) */
 .ctx-menu .ctx-item.danger { background: transparent; color: var(--danger); font-weight: 700; filter: none; }
-.ctx-menu .ctx-item.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.ctx-menu .ctx-item.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 9%, transparent); color: var(--danger); }
 .ctx-item:active:not(:disabled) { transform: none; }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 /* 操作の指定を選ぶダイアログ */
