@@ -15,7 +15,7 @@ import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { loadSettings, setting } from './settings';
+import { loadSettings, setting, toggleTheme } from './settings';
 import { openSettingsDialog } from './settingsDialog';
 import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, relativeTime, setSettingsOpener, toast } from './ui';
 
@@ -726,6 +726,7 @@ $('terminalBtn').addEventListener('click', () => {
 });
 $('switchBranchBtn').addEventListener('click', showBranchDialog);
 $('settingsBtn').addEventListener('click', () => showSettings());
+$('themeBtn').addEventListener('click', () => { toggleTheme().catch(e => toast(String(e), true)); });
 setSettingsOpener(showSettings);
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }

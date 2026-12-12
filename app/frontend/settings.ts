@@ -14,6 +14,7 @@ export interface AppSection { id: string; title: string; items: AppItem[] }
 /** アプリの設定の項目。キーは設定のファイルにそのまま書く */
 export const APP_SETTINGS: AppSection[] = [
 	{ id: 'general', title: '一般', items: [
+		{ type: 'select', key: 'theme', label: 'テーマ', hint: 'ボトムバーの太陽・月のボタンでも切り替えられる', def: 'system', options: [['system', 'OS に合わせる'], ['light', 'ライト'], ['dark', 'ダーク']] },
 		{ type: 'select', key: 'date.format', label: '日付の形式', hint: '履歴の Date の列の出し方', def: 'datetime', options: [['datetime', '日付と時刻(2026/12/12 09:30)'], ['date', '日付だけ(2026/12/12)'], ['relative', 'いまからの時間(3時間前)']] },
 		{ type: 'font', key: 'font.ui', label: '画面のフォント', hint: '空なら Segoe UI / Yu Gothic UI', def: '', mono: false },
 		{ type: 'font', key: 'font.mono', label: '等幅フォント', hint: 'ハッシュと差分に使う。空なら Consolas', def: '', mono: true },
@@ -87,8 +88,28 @@ export function fontFamily(name: string, fallback: string) {
 	return safe ? `"${safe}", ${fallback}` : fallback;
 }
 
+/** いま表示しているテーマ。「OS に合わせる」なら OS の設定から決める */
+export function effectiveTheme(): 'light' | 'dark' {
+	const t = setting<string>('theme');
+	if (t === 'light' || t === 'dark') return t;
+	return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+/** ライトとダークを入れ替えて保存する */
+export async function toggleTheme() {
+	await saveSettings({ ...allSettings(), theme: effectiveTheme() === 'dark' ? 'light' : 'dark' });
+}
+
 function applySettings() {
+	const t = setting<string>('theme');
+	if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+	else delete document.documentElement.dataset.theme;
+	document.documentElement.dataset.effectiveTheme = effectiveTheme();
 	const root = document.documentElement.style;
 	root.setProperty('--ui-font', fontFamily(setting<string>('font.ui'), DEFAULT_UI_FONT));
 	root.setProperty('--mono', fontFamily(setting<string>('font.mono'), DEFAULT_MONO_FONT));
 }
+
+// 「OS に合わせる」のとき、OS のテーマが変わったらボタンの絵も合わせる
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
+applySettings();
