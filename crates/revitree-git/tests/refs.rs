@@ -1,0 +1,49 @@
+mod common;
+
+use common::{commit, git, init, new_repo};
+use revitree_git::{list_refs, LocalGit, Remote, RemoteBranch};
+
+#[test]
+fn ブランチ_上流_リモート_タグを読む() {
+    let remote = tempfile::tempdir().unwrap();
+    git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+    let dir = new_repo();
+    let d = dir.path();
+    let first = commit(d, "a.txt", "最初");
+    git(d, &["tag", "軽量"]);
+    git(d, &["tag", "-a", "注釈付き", "-m", "リリース"]);
+    let second = commit(d, "b.txt", "二番目");
+    git(d, &["branch", "feature/日本語"]);
+    let url = remote.path().to_string_lossy().replace('\\', "/");
+    git(d, &["remote", "add", "origin", &url]);
+    git(d, &["remote", "set-url", "--push", "origin", "https://example.com/push.git"]);
+    git(d, &["remote", "add", "team/origin", &url]);
+    git(d, &["push", "-q", &url, "main"]);
+    git(d, &["fetch", "-q", "origin"]);
+    git(d, &["fetch", "-q", "team/origin"]);
+    git(d, &["branch", "-q", "--set-upstream-to=origin/main", "main"]);
+    git(d, &["remote", "set-head", "origin", "main"]);
+
+    let refs = list_refs(&LocalGit::new().unwrap(), d).unwrap();
+    let main = refs.branches.iter().find(|b| b.name == "main").unwrap();
+    assert_eq!(main.hash, second);
+    assert_eq!(main.upstream.as_deref(), Some("origin/main"));
+    assert!(refs.branches.iter().any(|b| b.name == "feature/日本語" && b.upstream.is_none()));
+    assert!(refs.remote_branches.contains(&RemoteBranch { remote: "origin".into(), name: "main".into(), hash: second.clone() }));
+    assert!(refs.remote_branches.contains(&RemoteBranch { remote: "origin".into(), name: "HEAD".into(), hash: second.clone() }));
+    assert!(refs.remote_branches.contains(&RemoteBranch { remote: "team/origin".into(), name: "main".into(), hash: second.clone() }));
+    let light = refs.tags.iter().find(|t| t.name == "軽量").unwrap();
+    let annotated = refs.tags.iter().find(|t| t.name == "注釈付き").unwrap();
+    assert!(!light.annotated && light.hash == first);
+    assert!(annotated.annotated && annotated.hash == first);
+    assert!(refs.remotes.contains(&Remote { name: "origin".into(), fetch_url: url.clone(), push_url: Some("https://example.com/push.git".into()) }));
+    assert!(refs.remotes.contains(&Remote { name: "team/origin".into(), fetch_url: url, push_url: None }));
+}
+
+#[test]
+fn コミットのないリポジトリでも読める() {
+    let dir = tempfile::tempdir().unwrap();
+    init(dir.path());
+    let refs = list_refs(&LocalGit::new().unwrap(), dir.path()).unwrap();
+    assert!(refs.branches.is_empty() && refs.tags.is_empty() && refs.remotes.is_empty());
+}

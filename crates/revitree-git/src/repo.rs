@@ -15,7 +15,7 @@ pub fn open_repo(git: &dyn GitRunner, path: &Path) -> Result<RepoInfo, GitError>
 }
 
 /// HEAD がブランチを指しているか、切り離されているか、まだコミットがないかを調べる
-fn read_head(git: &dyn GitRunner, root: &Path) -> Result<Head, GitError> {
+pub(crate) fn read_head(git: &dyn GitRunner, root: &Path) -> Result<Head, GitError> {
     // HEAD がブランチを指していなければ(切り離されていれば)終了コード 1 になる
     let sym = git.run(root, &["symbolic-ref", "-q", "HEAD"])?;
     let verify = git.run(root, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;

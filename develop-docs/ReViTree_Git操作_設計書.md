@@ -31,7 +31,7 @@ sequenceDiagram
 
 | 取り決め | 破ったときの症状 |
 | --- | --- |
-| 解析する出力は `--format` / `--porcelain` / `-z` の機械向けの形式だけを使う | 利用者の言語設定や Git のバージョンで文言が変わり、解析が壊れる |
+| 解析する出力は `--format` / `--porcelain` / `-z` の機械向けの形式だけを使う。`--format` の項目は NUL で区切り、1件ごとに先頭へ 0x1e を置く | 利用者の言語設定や Git のバージョンで文言が変わり、解析が壊れる。メッセージに含まれうる文字で区切ると項目がずれる |
 | `-c core.quotepath=false -c color.ui=false --no-pager` を常に付ける | 日本語のパスが `\343\201...` の形で返る、色の制御文字が混ざる |
 | `GIT_TERMINAL_PROMPT=0` を設定し、HTTPS の認証は credential.helper（Git Credential Manager）に任せる | 認証が要るとき Git が端末での入力を待ち続けて止まる |
 | SSH のリモートは、利用者が `core.sshCommand` / `GIT_SSH_COMMAND` を設定していなければ `ssh -o BatchMode=yes` で実行する | 鍵のパスフレーズなどの入力を待ち続けて止まる |
@@ -92,7 +92,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `CommitPage` | `rows`, `hasMore`, `cursor` | 表示する行、続きがあるか、続きを読むときに `LogQuery.cursor` へ渡す値 |
 | `Row` | `item`, `graph` | `item` は `RowItem`、`graph` は `GraphCell` |
-| `RowItem` | `Commit(Commit)` / `WorkingChanges { fileCount }` / `Stash(Stash)` | コミット、未コミットの変更、スタッシュ |
+| `RowItem` | `Commit { commit }` / `WorkingChanges { fileCount }` / `Stash { stash }` | コミット、未コミットの変更、スタッシュ |
 | `GraphCell` | `column`, `color`, `lines` | 丸を置く列、色の番号、この行から次の行へ引く線 |
 | `GraphLine` | `from`, `to`, `color`, `dashed` | この行の列 `from` から次の行の列 `to` への線。未コミットの変更とスタッシュをつなぐ線は `dashed` |
 
@@ -116,8 +116,8 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | `open_repo` | `path` | `RepoInfo` | `rev-parse --show-toplevel`、`symbolic-ref -q HEAD` | FR-RP-01 |
 | `list_refs` | `repo` | `Refs` | `for-each-ref --format=...`、`remote -v` | FR-HS-02、FR-HS-06 |
-| `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=... -z`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
-| `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=... -z` | FR-HS-03 |
+| `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
+| `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=...` | FR-HS-03 |
 | `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z` | FR-HS-04、FR-DT-03 |
 | `commit_details` | `repo`, `hash` | `CommitDetails` | `show -s --format=...`、`diff-tree -r --root -M -z` | FR-DT-01 |
 | `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]` | FR-DT-02、FR-DT-03 |
@@ -139,7 +139,8 @@ sequenceDiagram
 | `mailmap` | .mailmap で名前をそろえるか | `%aN` / `%aE` と `%an` / `%ae` の切り替え |
 | `signature` | 署名の状態を読むか | `%G?` を含めるか |
 | `workingChanges` | 先頭に未コミットの変更の行を置くか | `status --porcelain=v1 -z` |
-| `stashes` | スタッシュの行を、元にしたコミットの上に置くか | `stash list --format=... -z` |
+| `untracked` | 未コミットの変更に未追跡のファイルを含めるか | `--untracked-files=all / no` |
+| `stashes` | スタッシュの行を、元にしたコミットの上に置くか | `stash list --format=...` |
 | `cursor` | 続きを読むときに、前のページの `CommitPage.cursor` を渡す。最初は null | なし |
 
 `hasMore` は `maxCount + 1` 件を読んで判定する。`skip` と `cursor` は組で渡し、同じ条件で続きを読む。
