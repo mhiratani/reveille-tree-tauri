@@ -72,7 +72,7 @@ sequenceDiagram
 | `SignatureStatus` | `Good` / `Bad` / `UnknownValidity` / `ExpiredSignature` / `ExpiredKey` / `RevokedKey` / `CannotCheck` / `None` | `%G?` の `G` / `B` / `U` / `X` / `Y` / `R` / `E` / `N` |
 | `CommitDetails` | `commit`, `body`, `signer`, `files` | `body` はメッセージ全文、`signer` は署名者、`files` は `FileChange` の一覧 |
 | `Stash` | `index`, `hash`, `baseHash`, `message`, `time` | `index` は `stash@{n}` の n、`baseHash` は元にしたコミット |
-| `TagDetails` | `name`, `targetHash`, `taggerName`, `taggerEmail`, `time`, `message`, `signer` | 注釈付きタグの中身 |
+| `TagDetails` | `name`, `targetHash`, `taggerName`, `taggerEmail`, `time`, `message`, `signed` | 注釈付きタグの中身。`signed` は署名が付いているか |
 
 ### 2.3 ファイル
 
@@ -80,7 +80,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `FileChange` | `path`, `oldPath`, `kind` | `oldPath` は名前が変わったときだけ |
 | `ChangeKind` | `Added` / `Modified` / `Deleted` / `Renamed` / `Copied` / `TypeChanged` / `Untracked` / `Conflicted` | 変更の種類 |
-| `FileContent` | `text`, `binary`, `encoding` | バイナリなら `text` は null。`encoding` は読み取りに使った文字コード |
+| `FileContent` | `text`, `binary`, `encoding` | バイナリ（先頭 8000 バイトに NUL がある）なら `text` は null。`encoding` は読み取りに使った文字コード |
 
 差分の行の対応づけ（並べて表示するための計算）は画面で行い、`revitree-git` は比べる2つの中身を返すだけにする。
 
@@ -119,11 +119,11 @@ sequenceDiagram
 | `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
 | `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=...` | FR-HS-03 |
 | `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z` | FR-HS-04、FR-DT-03 |
-| `commit_details` | `repo`, `hash` | `CommitDetails` | `show -s --format=...`、`diff-tree -r --root -M -z` | FR-DT-01 |
+| `commit_details` | `repo`, `hash`, `mailmap`, `signature` | `CommitDetails`。`files` は最初の親との差 | `show -s --format=...`、`diff-tree -r -M -z --name-status` | FR-DT-01 |
 | `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]` | FR-DT-02、FR-DT-03 |
-| `file_at` | `repo`, `rev`, `path`, `encoding` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
-| `tag_details` | `repo`, `name` | `TagDetails` | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |
-| `read_user` | `repo` | ローカルとグローバルの `user.name` / `user.email` | `config --local / --global --get` | FR-CF-01、FR-CF-02 |
+| `file_at` | `repo`, `rev`, `path` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
+| `tag_details` | `repo`, `name` | `TagDetails`。軽量タグなら null | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |
+| `read_user` | `repo` | `UserConfig`（`local` と `global` の `name` / `email`。未設定は null） | `config --local / --global --get` | FR-CF-01、FR-CF-02 |
 
 ### 3.1 `LogQuery`
 
@@ -213,4 +213,4 @@ sequenceDiagram
 
 | 論点 | 決めること |
 | --- | --- |
-| 文字コード | `file_at` で UTF-8 以外を読むときに使う変換の仕組み |
+| 文字コード | `file_at` で UTF-8 以外を読むときに使う変換の仕組み。いまは UTF-8 として読み、読めない文字は置き換える |

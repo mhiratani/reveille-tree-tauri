@@ -212,10 +212,15 @@ pub(crate) fn read_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Re
 fn parse_commit(record: &str) -> Result<Commit, GitError> {
     let record = record.trim_end_matches(['\n', '\r']);
     let f: Vec<&str> = record.splitn(10, '\0').collect();
-    let bad = || GitError::Parse { detail: format!("log: {:?}", record) };
     if f.len() != 10 {
-        return Err(bad());
+        return Err(GitError::Parse { detail: format!("log: {:?}", record) });
     }
+    parse_commit_fields(&f)
+}
+
+/// ハッシュ・親・作成者3項目・コミットした人3項目・署名の状態・件名の10項目を読む
+pub(crate) fn parse_commit_fields(f: &[&str]) -> Result<Commit, GitError> {
+    let bad = || GitError::Parse { detail: format!("commit: {:?}", f) };
     let time = |s: &str| s.parse::<i64>().map_err(|_| bad());
     Ok(Commit {
         hash: f[0].into(),

@@ -1,6 +1,9 @@
 //! ReViTree の Git の操作。インストールされている `git` を実行し、出力を解析して型で返す。
 //! IF は develop-docs/ReViTree_Git操作_設計書.md に従う。
 
+mod config;
+mod content;
+mod details;
 mod error;
 mod files;
 mod graph;
@@ -12,7 +15,10 @@ mod runner;
 mod stash;
 
 pub use error::GitError;
-pub use files::{working_changes, ChangeKind, FileChange};
+pub use config::{read_user, UserConfig, UserIdentity};
+pub use content::{file_at, FileContent};
+pub use details::{commit_details, tag_details, CommitDetails, TagDetails};
+pub use files::{compare, working_changes, ChangeKind, FileChange};
 pub use graph::{GraphCell, GraphLine};
 pub use log::{list_commits, Commit, CommitOrder, CommitPage, LogQuery, Row, RowItem, SignatureStatus};
 pub use model::{Head, RepoInfo};

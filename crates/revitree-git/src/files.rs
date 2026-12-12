@@ -73,9 +73,56 @@ fn status_kind(x: u8, y: u8) -> ChangeKind {
     }
 }
 
+/// 2つの点の間で変わったファイルを読む。`to` が null なら作業ツリーと比べる(設計書 §3 `compare`、FR-DT-02、FR-DT-03)
+pub fn compare(git: &dyn GitRunner, repo: &Path, from: &str, to: Option<&str>) -> Result<Vec<FileChange>, GitError> {
+    let mut args = vec!["diff", "-M", "--name-status", "-z", from];
+    if let Some(to) = to {
+        args.push(to);
+    }
+    args.push("--");
+    parse_name_status(&stdout_of(git.run(repo, &args)?)?)
+}
+
+/// `--name-status -z` を読む。名前の変更とコピーは「状態 NUL 元のパス NUL 新しいパス」になる
+pub(crate) fn parse_name_status(out: &str) -> Result<Vec<FileChange>, GitError> {
+    let mut items = out.split('\0').filter(|s| !s.is_empty());
+    let mut files = vec![];
+    let missing = |s: &str| GitError::Parse { detail: format!("name-status: パスがない {:?}", s) };
+    while let Some(status) = items.next() {
+        let kind = match status.as_bytes().first() {
+            Some(b'A') => ChangeKind::Added,
+            Some(b'M') => ChangeKind::Modified,
+            Some(b'D') => ChangeKind::Deleted,
+            Some(b'R') => ChangeKind::Renamed,
+            Some(b'C') => ChangeKind::Copied,
+            Some(b'T') => ChangeKind::TypeChanged,
+            Some(b'U') => ChangeKind::Conflicted,
+            _ => return Err(GitError::Parse { detail: format!("name-status: {:?}", status) }),
+        };
+        let first = items.next().ok_or_else(|| missing(status))?.to_string();
+        if kind == ChangeKind::Renamed || kind == ChangeKind::Copied {
+            let path = items.next().ok_or_else(|| missing(status))?.to_string();
+            files.push(FileChange { path, old_path: Some(first), kind });
+        } else {
+            files.push(FileChange { path: first, old_path: None, kind });
+        }
+    }
+    Ok(files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_status_の名前の変更は元のパスが先() {
+        let files = parse_name_status("M\0a.txt\0R100\0古い.txt\0新しい.txt\0A\0b c.txt\0").unwrap();
+        assert_eq!(files, vec![
+            FileChange { path: "a.txt".into(), old_path: None, kind: ChangeKind::Modified },
+            FileChange { path: "新しい.txt".into(), old_path: Some("古い.txt".into()), kind: ChangeKind::Renamed },
+            FileChange { path: "b c.txt".into(), old_path: None, kind: ChangeKind::Added },
+        ]);
+    }
 
     #[test]
     fn 名前の変更は元のパスを続けて読む() {

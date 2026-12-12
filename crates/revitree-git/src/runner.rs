@@ -86,6 +86,15 @@ impl GitRunner for LocalGit {
     }
 }
 
+/// 成功したときの標準出力をバイト列のまま返し、失敗なら `Failed` にする
+pub(crate) fn stdout_bytes(out: Output) -> Result<Vec<u8>, GitError> {
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(GitError::Failed { code: out.status.code(), stderr: String::from_utf8_lossy(&out.stderr).trim().to_string() })
+    }
+}
+
 /// 成功したときの標準出力を返し、失敗なら `Failed` にする
 pub(crate) fn stdout_of(out: Output) -> Result<String, GitError> {
     if out.status.success() {
