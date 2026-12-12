@@ -2,3 +2,7 @@
 [env]
 TS_RS_EXPORT_DIR = { value = "bindings", relative = true }
 TS_RS_LARGE_INT = "number"
+
+# 全コアで並列にコンパイルすると PC が落ちることがあったので、同時に動かすコンパイラを 4 つまでにする
+[build]
+jobs = 4
