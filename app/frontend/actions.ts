@@ -84,9 +84,14 @@ function rebaseDialog(onto: string, label: string) {
 	formDialog({
 		title: 'リベース',
 		message: `${current()} を ${label} の上にリベースします。`,
-		fields: [{ kind: 'check', key: 'ignoreDate', label: '作成日時をリベースした日時にする' }],
+		fields: [
+			{ kind: 'check', key: 'interactive', label: '対話的に行う(ターミナルで git rebase -i を開く)' },
+			{ kind: 'check', key: 'ignoreDate', label: '作成日時をリベースした日時にする(対話的に行うときは使わない)' },
+		],
 		okLabel: 'リベースする',
-		run: v => git('rebase', { onto, ignoreDate: v.ignoreDate, sign: false }, `${label} の上にリベースしました`),
+		run: v => v.interactive
+			? invoke('open_terminal', { repo: host.repo(), rebase: onto }).then(() => toast('ターミナルで対話的リベースを始めました'))
+			: git('rebase', { onto, ignoreDate: v.ignoreDate, sign: false }, `${label} の上にリベースしました`),
 	});
 }
 

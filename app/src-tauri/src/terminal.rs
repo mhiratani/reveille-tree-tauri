@@ -5,21 +5,28 @@
 use std::path::Path;
 use std::process::Command;
 
-use revitree_git::{cd_target, parse_ssh_repo, ssh_args};
+use revitree_git::{cd_target, parse_ssh_repo, sh_quote, ssh_args};
 use tauri::State;
 
 use crate::commands::Git;
 
+/// `rebase` があれば、そのリビジョンの上への対話的リベースを始める(FR-BR-07)。終わったあともシェルは開いたままにする
 #[tauri::command]
-pub fn open_terminal(s: State<Git>, repo: String) -> Result<(), String> {
+pub fn open_terminal(s: State<Git>, repo: String, rebase: Option<String>) -> Result<(), String> {
     if !cfg!(windows) {
         return Err("ターミナルを開く機能は、いまは Windows だけに対応しています".into());
+    }
+    if let Some(onto) = &rebase {
+        if onto.is_empty() || onto.starts_with('-') {
+            return Err(format!("リベース先が正しくありません: {}", onto));
+        }
     }
     let (script, cwd) = match parse_ssh_repo(&repo) {
         Some((id, path)) => {
             let host = s.host(id).map_err(|e| e.to_string())?;
             // 入力を求めてよい(パスワードやパスフレーズを打てる)ので、BatchMode は付けない
-            let remote = format!("cd {} && exec \"$SHELL\" -l", cd_target(path));
+            let run = rebase.as_deref().map(|onto| format!("git rebase -i {}; ", sh_quote(onto))).unwrap_or_default();
+            let remote = format!("cd {} && {}exec \"$SHELL\" -l", cd_target(path), run);
             let mut args = vec!["ssh".to_string(), "-t".to_string()];
             args.extend(ssh_args(&host, false));
             args.push(remote);
@@ -29,7 +36,11 @@ pub fn open_terminal(s: State<Git>, repo: String) -> Result<(), String> {
             if !Path::new(&repo).is_dir() {
                 return Err(format!("フォルダがありません: {}", repo));
             }
-            (format!("Set-Location -LiteralPath {}", ps_quote(&repo)), Some(repo.as_str()))
+            let mut script = format!("Set-Location -LiteralPath {}", ps_quote(&repo));
+            if let Some(onto) = &rebase {
+                script.push_str(&format!("\n& git rebase -i {}", ps_quote(onto)));
+            }
+            (script, Some(repo.as_str()))
         }
     };
     // スクリプトは -EncodedCommand で渡す。コマンドラインに置かないので、記号や空白を含むパスでも解釈されない
