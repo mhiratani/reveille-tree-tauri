@@ -62,7 +62,7 @@ export function loadingEl(text = '読み込んでいます…'): HTMLElement {
 	return e;
 }
 
-/** グラフの丸に見立てた3つの点が、線の上で順に跳ねる */
+/** グラフの丸に見立てた3つの点が、順に跳ねる */
 export function spinner(): HTMLElement {
 	const e = h('span', 'spinner');
 	e.append(h('i'), h('i'), h('i'));
