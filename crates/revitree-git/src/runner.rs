@@ -30,7 +30,12 @@ impl GitVersion {
 /// Git を実行する口(設計書 §1)。SSH 先は同じ trait の別の実装で足す
 pub trait GitRunner {
     /// `cwd` で git を実行し、終了コードに関わらず結果を返す
-    fn run(&self, cwd: &Path, args: &[&str]) -> Result<Output, GitError>;
+    fn run(&self, cwd: &Path, args: &[&str]) -> Result<Output, GitError> {
+        self.run_env(cwd, args, &[])
+    }
+
+    /// 環境変数を足して git を実行する
+    fn run_env(&self, cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Output, GitError>;
 }
 
 /// この PC の `git` を実行する
@@ -81,8 +86,10 @@ impl LocalGit {
 }
 
 impl GitRunner for LocalGit {
-    fn run(&self, cwd: &Path, args: &[&str]) -> Result<Output, GitError> {
-        self.command(cwd, args).output().map_err(|e| GitError::Io { detail: e.to_string() })
+    fn run_env(&self, cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Output, GitError> {
+        let mut cmd = self.command(cwd, args);
+        cmd.envs(env.iter().copied());
+        cmd.output().map_err(|e| GitError::Io { detail: e.to_string() })
     }
 }
 

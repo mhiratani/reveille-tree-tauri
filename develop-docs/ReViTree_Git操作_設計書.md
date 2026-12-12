@@ -106,7 +106,7 @@ sequenceDiagram
 | `NotARepository` | 指定したフォルダがリポジトリでない | 登録しない |
 | `UnsupportedGitVersion { found }` | Git が 2.40 より古い | 更新を案内する |
 | `Failed { code, stderr }` | Git が 0 以外で終わった | `stderr` をそのまま見せる |
-| `Conflict { stderr }` | マージ・リベース・チェリーピックなどで競合した | 競合したことと、解決はターミナルで行うことを見せる |
+| `Conflict { stderr }` | 操作が失敗し、マージされていないファイル（`ls-files -u`）が残っている | 競合したことと、解決はターミナルで行うことを見せる |
 | `Parse { detail }` | 出力を解析できなかった | 不具合として見せる |
 | `Io { detail }` | 起動・読み書きに失敗した | そのまま見せる |
 
@@ -151,24 +151,24 @@ sequenceDiagram
 
 | 関数 | 主な引数 | Git コマンド | FR |
 | --- | --- | --- | --- |
-| `create_branch` | `name`, `at`, `checkout`, `force` | `branch [-f]` / `checkout -b` | FR-BR-01 |
-| `checkout` | `target`（ブランチ・コミット） | `checkout` | FR-BR-02、FR-CM-01 |
+| `create_branch` | `name`, `at`, `checkout`, `force` | `branch [-f]`、`checkout` | FR-BR-01 |
+| `checkout` | `target`（ブランチ・コミット） | `checkout <target> --` | FR-BR-02、FR-CM-01 |
 | `checkout_remote_branch` | `remoteBranch`, `localName` | `checkout -b <local> <remote>/<branch>` | FR-BR-03 |
 | `rename_branch` | `old`, `new` | `branch -m` | FR-BR-04 |
 | `delete_branch` | `name`, `force`, `alsoOnRemotes` | `branch -d / -D`、`push <remote> --delete` | FR-BR-05 |
-| `merge` | `target`, `noFastForward`, `squash`, `noCommit`, `squashMessage` | `merge`、スカッシュ時は `commit` | FR-BR-06、FR-CM-05 |
-| `rebase` | `onto`, `ignoreDate` | `rebase` | FR-BR-07、FR-CM-06 |
+| `merge` | `target`, `noFastForward`, `squash`, `noCommit`, `squashMessage`, `sign` | `merge`、スカッシュ時は `commit`（`squashMessage` が `Default` なら「Merge branch '<target>'」、`GitSquashMsg` なら Git の SQUASH_MSG） | FR-BR-06、FR-CM-05 |
+| `rebase` | `onto`, `ignoreDate`, `sign` | `rebase` | FR-BR-07、FR-CM-06 |
 | `push_branch` | `name`, `remotes`, `setUpstream`, `force`（`None` / `WithLease` / `Force`） | `push` | FR-BR-08 |
 | `delete_remote_branch` | `remote`, `name` | `push <remote> --delete <name>` | FR-BR-09 |
 | `fetch_into_branch` | `remote`, `name`, `force` | `fetch [-f] <remote> <name>:<name>` | FR-BR-10 |
-| `pull` | `remote`, `name`, `noFastForward`, `squash`, `squashMessage` | `pull` | FR-BR-11 |
+| `pull` | `remote`, `name`, `noFastForward`, `squash`, `squashMessage`, `sign` | `pull --no-rebase`（利用者の `pull.rebase` に関わらずマージで取り込む） | FR-BR-11 |
 | `archive` | `target`, `format`, `output` | `archive` | FR-BR-13 |
-| `add_tag` | `name`, `at`, `annotated`, `message`, `force`, `pushTo` | `tag`、`push` | FR-TG-01 |
-| `delete_tag` | `name`, `alsoOnRemote` | `tag -d`、`push <remote> --delete` | FR-TG-02 |
+| `add_tag` | `name`, `at`, `annotated`, `message`, `force`, `pushTo`, `sign` | `tag`、`push` | FR-TG-01 |
+| `delete_tag` | `name`, `alsoOnRemotes` | `tag -d`、`push <remote> --delete` | FR-TG-02 |
 | `push_tag` | `name`, `remotes` | `push <remote> <name>` | FR-TG-03 |
-| `cherry_pick` | `hash`, `recordOrigin`, `noCommit`, `mainline` | `cherry-pick` | FR-CM-02 |
-| `revert` | `hash`, `mainline` | `revert --no-edit` | FR-CM-03 |
-| `drop_commit` | `hash` | `rebase --onto <hash>^ <hash>` | FR-CM-04 |
+| `cherry_pick` | `hash`, `recordOrigin`, `noCommit`, `mainline`, `sign` | `cherry-pick` | FR-CM-02 |
+| `revert` | `hash`, `mainline`, `sign` | `revert --no-edit` | FR-CM-03 |
+| `drop_commit` | `hash`, `sign` | `rebase --onto <hash>^ <hash>` | FR-CM-04 |
 | `reset` | `to`, `mode`（`Soft` / `Mixed` / `Hard`） | `reset` | FR-CM-07、FR-WT-01 |
 | `stash_push` | `message`, `includeUntracked` | `stash push` | FR-ST-01 |
 | `stash_apply` / `stash_pop` | `index`, `restoreIndex` | `stash apply / pop [--index]` | FR-ST-02、FR-ST-03 |
@@ -178,12 +178,12 @@ sequenceDiagram
 | `restore_file` | `rev`, `path` | `checkout <rev> -- <path>` | FR-DT-09 |
 | `fetch` | `remote`（null ならすべて）, `prune`, `pruneTags` | `fetch` | FR-RM-01、FR-RM-02 |
 | `add_remote` | `name`, `fetchUrl`, `pushUrl`, `fetchNow` | `remote add`、`remote set-url --push` | FR-RM-03 |
-| `edit_remote` | `old`, `new`, `fetchUrl`, `pushUrl` | `remote rename`、`remote set-url` | FR-RM-04 |
+| `edit_remote` | `old`, `new`, `fetchUrl`, `pushUrl`（null ならフェッチ用と同じに戻す） | `remote rename`、`remote set-url`、`config --unset-all remote.<name>.pushurl` | FR-RM-04 |
 | `remove_remote` | `name` | `remote remove` | FR-RM-05 |
 | `prune_remote` | `name` | `remote prune` | FR-RM-06 |
 | `set_user` / `unset_user` | `scope`（`Local` / `Global`）, `name`, `email` | `config` | FR-CF-01 |
 
-署名（FR-CM-08）は、アプリの設定に従って各関数の中で `-S` / `-s` を付ける。
+署名（FR-CM-08）は、画面がアプリの設定に従って各関数の `sign` を渡し、関数は `-S`（タグは `-s`）を付ける。リモートへ接続する操作（`push`・`fetch`・`pull`・`remote prune`）は §1.1 の SSH の取り決めに従う。
 
 ## 5. 通知
 
