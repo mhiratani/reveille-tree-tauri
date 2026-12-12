@@ -1,0 +1,216 @@
+# ReViTree Git 操作 設計書
+
+> 更新：2026/12/12 新規作成（初版）
+
+Git の操作を受け持つ Rust のライブラリ `revitree-git` の IF を定める。画面（TypeScript）はこの IF だけを通して Git を扱う。対応する要求は ReViTree_要求仕様書 の FR-ID で示す。
+
+## 1. 構成
+
+| 層 | 受け持つこと |
+| --- | --- |
+| 画面（TypeScript） | 表示と操作。Tauri の command で §3・§4 の関数を呼び、event で §5 の通知を受ける |
+| Tauri の command | 画面からの呼び出しを `revitree-git` の関数へ渡す。ブロックする処理は別スレッドで動かす |
+| `revitree-git` | Git コマンドの組み立て、実行、出力の解析。§2 の型で結果を返す |
+| 実行口（`GitRunner`） | Git コマンドを1か所で実行する。初版はローカルの `git` を実行し、SSH 先は同じ trait の別の実装で足す |
+
+```mermaid
+sequenceDiagram
+    participant UI as 画面
+    participant Cmd as Tauri command
+    participant Lib as revitree-git
+    participant Git as git
+    UI->>Cmd: list_commits(repo, query)
+    Cmd->>Lib: list_commits
+    Lib->>Git: log --format=... -z
+    Git-->>Lib: 出力
+    Lib-->>Cmd: CommitPage
+    Cmd-->>UI: JSON
+```
+
+### 1.1 Git の実行の取り決め
+
+| 取り決め | 破ったときの症状 |
+| --- | --- |
+| 解析する出力は `--format` / `--porcelain` / `-z` の機械向けの形式だけを使う | 利用者の言語設定や Git のバージョンで文言が変わり、解析が壊れる |
+| `-c core.quotepath=false -c color.ui=false --no-pager` を常に付ける | 日本語のパスが `\343\201...` の形で返る、色の制御文字が混ざる |
+| `GIT_TERMINAL_PROMPT=0` を設定し、HTTPS の認証は credential.helper（Git Credential Manager）に任せる | 認証が要るとき Git が端末での入力を待ち続けて止まる |
+| SSH のリモートは、利用者が `core.sshCommand` / `GIT_SSH_COMMAND` を設定していなければ `ssh -o BatchMode=yes` で実行する | 鍵のパスフレーズなどの入力を待ち続けて止まる |
+| 最初に `git --version` を確かめ、2.40 より古ければ `UnsupportedGitVersion` を返す | 古い Git にないオプションを使った操作ごとに、分かりにくいエラーになる |
+| パスやブランチ名は引数として渡し、シェルを通さない | 空白や記号を含む名前で別のコマンドとして解釈される |
+| ファイルのパスは `--` のあとに置く | ブランチと同じ名前のファイルを参照として解釈される |
+
+## 2. データの形
+
+画面との受け渡しは JSON で、キーは camelCase にする。日時は Unix 時刻（秒）で渡し、表示の形式は画面が決める。
+
+### 2.1 リポジトリと参照
+
+| 型 | フィールド | 意味 |
+| --- | --- | --- |
+| `RepoInfo` | `root` | 作業ツリーの最上位のフォルダ |
+| | `head` | `Head` |
+| `Head` | `Branch { name }` / `Detached { hash }` / `Unborn { name }` | 現在のブランチ、切り離された HEAD、まだコミットのないブランチ |
+| `Refs` | `head` | `Head` |
+| | `branches` | `Branch` の一覧 |
+| | `remoteBranches` | `RemoteBranch` の一覧 |
+| | `tags` | `Tag` の一覧 |
+| | `remotes` | `Remote` の一覧 |
+| `Branch` | `name`, `hash`, `upstream` | ローカルブランチ。`upstream` は上流ブランチの名前（なければ null） |
+| `RemoteBranch` | `remote`, `name`, `hash` | `origin/main` なら `remote` は `origin`、`name` は `main`。リモートの HEAD は `name` が `HEAD` |
+| `Tag` | `name`, `hash`, `annotated` | `hash` は指しているコミット。`annotated` は注釈付きか |
+| `Remote` | `name`, `fetchUrl`, `pushUrl` | `pushUrl` はフェッチ用と同じなら null |
+
+### 2.2 コミット
+
+| 型 | フィールド | 意味 |
+| --- | --- | --- |
+| `Commit` | `hash`, `parents` | ハッシュと親のハッシュ（マージコミットは2つ以上） |
+| | `authorName`, `authorEmail`, `authorTime` | 作成者 |
+| | `committerName`, `committerEmail`, `commitTime` | コミットした人 |
+| | `subject` | メッセージの1行目 |
+| | `signature` | `SignatureStatus`。署名の状態を読まないときは null |
+| `SignatureStatus` | `Good` / `Bad` / `UnknownValidity` / `ExpiredSignature` / `ExpiredKey` / `RevokedKey` / `CannotCheck` / `None` | `%G?` の `G` / `B` / `U` / `X` / `Y` / `R` / `E` / `N` |
+| `CommitDetails` | `commit`, `body`, `signer`, `files` | `body` はメッセージ全文、`signer` は署名者、`files` は `FileChange` の一覧 |
+| `Stash` | `index`, `hash`, `baseHash`, `message`, `time` | `index` は `stash@{n}` の n、`baseHash` は元にしたコミット |
+| `TagDetails` | `name`, `targetHash`, `taggerName`, `taggerEmail`, `time`, `message`, `signer` | 注釈付きタグの中身 |
+
+### 2.3 ファイル
+
+| 型 | フィールド | 意味 |
+| --- | --- | --- |
+| `FileChange` | `path`, `oldPath`, `kind` | `oldPath` は名前が変わったときだけ |
+| `ChangeKind` | `Added` / `Modified` / `Deleted` / `Renamed` / `Copied` / `TypeChanged` / `Untracked` / `Conflicted` | 変更の種類 |
+| `FileContent` | `text`, `binary`, `encoding` | バイナリなら `text` は null。`encoding` は読み取りに使った文字コード |
+
+差分の行の対応づけ（並べて表示するための計算）は画面で行い、`revitree-git` は比べる2つの中身を返すだけにする。
+
+### 2.4 履歴の行とグラフ
+
+グラフの線の位置は `revitree-git` が計算し、画面は受け取った位置に丸と線を描くだけにする。
+
+| 型 | フィールド | 意味 |
+| --- | --- | --- |
+| `CommitPage` | `rows`, `hasMore`, `cursor` | 表示する行、続きがあるか、続きを読むときに `LogQuery.cursor` へ渡す値 |
+| `Row` | `item`, `graph` | `item` は `RowItem`、`graph` は `GraphCell` |
+| `RowItem` | `Commit(Commit)` / `WorkingChanges { fileCount }` / `Stash(Stash)` | コミット、未コミットの変更、スタッシュ |
+| `GraphCell` | `column`, `color`, `lines` | 丸を置く列、色の番号、この行から次の行へ引く線 |
+| `GraphLine` | `from`, `to`, `color`, `dashed` | この行の列 `from` から次の行の列 `to` への線。未コミットの変更とスタッシュをつなぐ線は `dashed` |
+
+`cursor` は、ページの最後の行で使っていた列の状態を表す。画面は中身を解釈せず、そのまま次の呼び出しに渡す。
+
+### 2.5 エラー
+
+| `GitError` | 意味 | 画面での扱い |
+| --- | --- | --- |
+| `GitNotFound` | `git` が見つからない | インストールを案内する |
+| `NotARepository` | 指定したフォルダがリポジトリでない | 登録しない |
+| `UnsupportedGitVersion { found }` | Git が 2.40 より古い | 更新を案内する |
+| `Failed { code, stderr }` | Git が 0 以外で終わった | `stderr` をそのまま見せる |
+| `Conflict { stderr }` | マージ・リベース・チェリーピックなどで競合した | 競合したことと、解決はターミナルで行うことを見せる |
+| `Parse { detail }` | 出力を解析できなかった | 不具合として見せる |
+| `Io { detail }` | 起動・読み書きに失敗した | そのまま見せる |
+
+## 3. 読み取りの関数
+
+| 関数 | 引数 | 戻り値 | Git コマンド | FR |
+| --- | --- | --- | --- | --- |
+| `open_repo` | `path` | `RepoInfo` | `rev-parse --show-toplevel`、`symbolic-ref -q HEAD` | FR-RP-01 |
+| `list_refs` | `repo` | `Refs` | `for-each-ref --format=...`、`remote -v` | FR-HS-02、FR-HS-06 |
+| `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=... -z`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
+| `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=... -z` | FR-HS-03 |
+| `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z` | FR-HS-04、FR-DT-03 |
+| `commit_details` | `repo`, `hash` | `CommitDetails` | `show -s --format=...`、`diff-tree -r --root -M -z` | FR-DT-01 |
+| `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]` | FR-DT-02、FR-DT-03 |
+| `file_at` | `repo`, `rev`, `path`, `encoding` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
+| `tag_details` | `repo`, `name` | `TagDetails` | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |
+| `read_user` | `repo` | ローカルとグローバルの `user.name` / `user.email` | `config --local / --global --get` | FR-CF-01、FR-CF-02 |
+
+### 3.1 `LogQuery`
+
+| フィールド | 意味 | 対応するオプション |
+| --- | --- | --- |
+| `maxCount`, `skip` | 読み込む件数と、読み飛ばす件数（続きの読み込み） | `--max-count`、`--skip` |
+| `order` | `Date` / `AuthorDate` / `Topo` | `--date-order` / `--author-date-order` / `--topo-order` |
+| `branches` | 表示するブランチ。空ならすべて | 指定したブランチ名、空なら `--branches` |
+| `remotes` | 表示するリモート。空ならリモート追跡ブランチを含めない | `--remotes=<remote>` |
+| `tags` | タグの付いたコミットを含めるか | `--tags` |
+| `reflog` | reflog にだけ残っているコミットを含めるか | `--reflog` |
+| `firstParent` | 最初の親だけをたどるか | `--first-parent` |
+| `mailmap` | .mailmap で名前をそろえるか | `%aN` / `%aE` と `%an` / `%ae` の切り替え |
+| `signature` | 署名の状態を読むか | `%G?` を含めるか |
+| `workingChanges` | 先頭に未コミットの変更の行を置くか | `status --porcelain=v1 -z` |
+| `stashes` | スタッシュの行を、元にしたコミットの上に置くか | `stash list --format=... -z` |
+| `cursor` | 続きを読むときに、前のページの `CommitPage.cursor` を渡す。最初は null | なし |
+
+`hasMore` は `maxCount + 1` 件を読んで判定する。`skip` と `cursor` は組で渡し、同じ条件で続きを読む。
+
+## 4. 操作の関数
+
+操作の関数は成功なら空の値、失敗なら `GitError` を返す。ダイアログで選べる指定は、関数ごとの引数の構造体に入れる。
+
+| 関数 | 主な引数 | Git コマンド | FR |
+| --- | --- | --- | --- |
+| `create_branch` | `name`, `at`, `checkout`, `force` | `branch [-f]` / `checkout -b` | FR-BR-01 |
+| `checkout` | `target`（ブランチ・コミット） | `checkout` | FR-BR-02、FR-CM-01 |
+| `checkout_remote_branch` | `remoteBranch`, `localName` | `checkout -b <local> <remote>/<branch>` | FR-BR-03 |
+| `rename_branch` | `old`, `new` | `branch -m` | FR-BR-04 |
+| `delete_branch` | `name`, `force`, `alsoOnRemotes` | `branch -d / -D`、`push <remote> --delete` | FR-BR-05 |
+| `merge` | `target`, `noFastForward`, `squash`, `noCommit`, `squashMessage` | `merge`、スカッシュ時は `commit` | FR-BR-06、FR-CM-05 |
+| `rebase` | `onto`, `ignoreDate` | `rebase` | FR-BR-07、FR-CM-06 |
+| `push_branch` | `name`, `remotes`, `setUpstream`, `force`（`None` / `WithLease` / `Force`） | `push` | FR-BR-08 |
+| `delete_remote_branch` | `remote`, `name` | `push <remote> --delete <name>` | FR-BR-09 |
+| `fetch_into_branch` | `remote`, `name`, `force` | `fetch [-f] <remote> <name>:<name>` | FR-BR-10 |
+| `pull` | `remote`, `name`, `noFastForward`, `squash`, `squashMessage` | `pull` | FR-BR-11 |
+| `archive` | `target`, `format`, `output` | `archive` | FR-BR-13 |
+| `add_tag` | `name`, `at`, `annotated`, `message`, `force`, `pushTo` | `tag`、`push` | FR-TG-01 |
+| `delete_tag` | `name`, `alsoOnRemote` | `tag -d`、`push <remote> --delete` | FR-TG-02 |
+| `push_tag` | `name`, `remotes` | `push <remote> <name>` | FR-TG-03 |
+| `cherry_pick` | `hash`, `recordOrigin`, `noCommit`, `mainline` | `cherry-pick` | FR-CM-02 |
+| `revert` | `hash`, `mainline` | `revert --no-edit` | FR-CM-03 |
+| `drop_commit` | `hash` | `rebase --onto <hash>^ <hash>` | FR-CM-04 |
+| `reset` | `to`, `mode`（`Soft` / `Mixed` / `Hard`） | `reset` | FR-CM-07、FR-WT-01 |
+| `stash_push` | `message`, `includeUntracked` | `stash push` | FR-ST-01 |
+| `stash_apply` / `stash_pop` | `index`, `restoreIndex` | `stash apply / pop [--index]` | FR-ST-02、FR-ST-03 |
+| `stash_drop` | `index` | `stash drop` | FR-ST-04 |
+| `stash_branch` | `index`, `name` | `stash branch` | FR-ST-05 |
+| `clean_untracked` | `directories` | `clean -f [-d]` | FR-WT-02 |
+| `restore_file` | `rev`, `path` | `checkout <rev> -- <path>` | FR-DT-09 |
+| `fetch` | `remote`（null ならすべて）, `prune`, `pruneTags` | `fetch` | FR-RM-01、FR-RM-02 |
+| `add_remote` | `name`, `fetchUrl`, `pushUrl`, `fetchNow` | `remote add`、`remote set-url --push` | FR-RM-03 |
+| `edit_remote` | `old`, `new`, `fetchUrl`, `pushUrl` | `remote rename`、`remote set-url` | FR-RM-04 |
+| `remove_remote` | `name` | `remote remove` | FR-RM-05 |
+| `prune_remote` | `name` | `remote prune` | FR-RM-06 |
+| `set_user` / `unset_user` | `scope`（`Local` / `Global`）, `name`, `email` | `config` | FR-CF-01 |
+
+署名（FR-CM-08）は、アプリの設定に従って各関数の中で `-S` / `-s` を付ける。
+
+## 5. 通知
+
+| event | 内容 | FR |
+| --- | --- | --- |
+| `repo-changed` | ローカルのリポジトリのフォルダ（`.git` を含む）が変わった。画面は再読み込みする | FR-HS-15 |
+
+## 6. 検証項目
+
+一時フォルダに本物のリポジトリを作り、次の状態で §3・§4 の関数を確かめる。
+
+| 状態 | 確かめること |
+| --- | --- |
+| コミットのないリポジトリ | `Head::Unborn` が返り、`list_commits` が空で失敗しない |
+| HEAD が切り離されている | `Head::Detached` が返る |
+| マージコミットがある | `parents` が2つ。`cherry_pick` / `revert` で `mainline` を渡せる |
+| 名前が変わったファイル | `Renamed` と `oldPath` が返る |
+| 空白・日本語・記号を含むパスとブランチ名 | そのまま往復する |
+| 注釈付きタグと軽量タグ | `annotated` が区別され、`tag_details` が注釈付きだけで中身を返す |
+| 未追跡のファイルを含むスタッシュ | `stash_push` と `stash_pop` で未追跡のファイルも戻る |
+| 競合するマージ | `GitError::Conflict` が返る |
+| `git` が無い環境 | `GitError::GitNotFound` が返る |
+| 枝分かれとマージの多い履歴 | 1ページで読んだグラフと、`cursor` で何ページかに分けて読んだグラフが同じになる |
+| 認証が要る HTTPS のリモート | アプリから `fetch` したとき Git Credential Manager のウィンドウが出て、入力後に続きが動く（手で確かめる） |
+
+## 7. 未決事項
+
+| 論点 | 決めること |
+| --- | --- |
+| TypeScript の型 | Rust の型から生成する。使う道具 |
+| 文字コード | `file_at` で UTF-8 以外を読むときに使う変換の仕組み |
