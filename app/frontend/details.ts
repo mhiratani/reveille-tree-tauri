@@ -5,6 +5,7 @@ import type { CommitDetails } from '../../bindings/CommitDetails';
 import type { FileChange } from '../../bindings/FileChange';
 import type { Stash } from '../../bindings/Stash';
 import { showDiff } from './diffView';
+import { renderMessage } from './markdown';
 import { formDialog, showMenu } from './menu';
 import { linkify, repoSettings, setting } from './settings';
 import { errorText, h, loadingEl, toast } from './ui';
@@ -224,17 +225,23 @@ function commitInfo(d: CommitDetails, stash: string | null): HTMLElement[] {
 	if (d.signer) items.push(['署名', d.signer]);
 	const out = [meta(items)];
 	if (d.body) {
-		// リポジトリの設定の規則で、Issue 番号を Issue へのリンクにする(FR-DT-13)
-		const msg = h('div', 'dt-message');
+		// Markdown を整形し、リポジトリの設定の規則で Issue 番号を Issue へのリンクにする(FR-DT-13)
 		const repo = host.repo();
-		for (const part of linkify(d.body, repo ? repoSettings(repo).issueLinks : [])) {
-			if (typeof part === 'string') { msg.append(part); continue; }
-			const a = h('a', 'link', part.text);
-			a.title = part.url;
-			a.addEventListener('click', () => { invoke('open_url', { url: part.url }).catch(e => toast(String(e), true)); });
-			msg.append(a);
+		const links = repo ? repoSettings(repo).issueLinks : [];
+		const open = (url: string) => { invoke('open_url', { url }).catch(e => toast(String(e), true)); };
+		if (setting<boolean>('details.markdown')) {
+			out.push(renderMessage(d.body, links, open));
+		} else {
+			const msg = h('div', 'dt-message');
+			for (const part of linkify(d.body, links)) {
+				if (typeof part === 'string') { msg.append(part); continue; }
+				const a = h('a', 'link', part.text);
+				a.title = part.url;
+				a.addEventListener('click', () => open(part.url));
+				msg.append(a);
+			}
+			out.push(msg);
 		}
-		out.push(msg);
 	}
 	return out;
 }

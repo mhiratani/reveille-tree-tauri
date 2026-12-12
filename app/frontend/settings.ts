@@ -17,6 +17,7 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'select', key: 'theme', label: 'テーマ', hint: 'ボトムバーの太陽・月のボタンでも切り替えられる', def: 'system', options: [['system', 'OS に合わせる'], ['light', 'ライト'], ['dark', 'ダーク']] },
 		{ type: 'select', key: 'date.format', label: '日付の形式', hint: '履歴の Date の列の出し方', def: 'datetime', options: [['datetime', '日付と時刻(2026/12/12 09:30)'], ['date', '日付だけ(2026/12/12)'], ['relative', 'いまからの時間(3時間前)']] },
 		{ type: 'select', key: 'date.type', label: '表示する日付', def: 'author', options: [['author', '作成した日時'], ['commit', 'コミットした日時']] },
+		{ type: 'boolean', key: 'details.markdown', label: 'メッセージの Markdown を整形する', hint: '見出し、箇条書き、コード、太字、リンクなど', def: true },
 		{ type: 'select', key: 'details.fileView', label: '詳細のファイルの表示', hint: '詳細の右のボタンで、その場で切り替えられる', def: 'last', options: [['last', '前回の表示'], ['tree', 'ツリー'], ['list', '一覧']] },
 		{ type: 'font', key: 'font.ui', label: '画面のフォント', hint: '空なら Segoe UI / Yu Gothic UI', def: '', mono: false },
 		{ type: 'font', key: 'font.mono', label: '等幅フォント', hint: 'ハッシュと差分に使う。空なら Consolas', def: '', mono: true },

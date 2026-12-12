@@ -206,6 +206,18 @@ select:focus { outline: none; border-color: var(--accent); }
 .dt-meta { word-break: break-all; }
 .dt-meta b { font-weight: 700; }
 .dt-message { margin-top: 8px; white-space: pre-wrap; word-break: break-word; }
+/* Markdown を整形したメッセージ。段落の中の改行はそのまま残す */
+.dt-message.md { white-space: normal; }
+.dt-message.md p, .dt-message.md li { white-space: pre-wrap; }
+.dt-message.md p { margin: 0 0 6px; }
+.dt-message.md .md-h { font-weight: 700; margin: 8px 0 4px; }
+.dt-message.md .md-h1 { font-size: 1.15em; }
+.dt-message.md .md-h2 { font-size: 1.07em; }
+.dt-message.md ul, .dt-message.md ol { margin: 0 0 6px; padding-left: 22px; }
+.dt-message.md li.md-nested { margin-left: 18px; }
+.dt-message.md code { font: .92em var(--mono); background: rgba(var(--tint), .1); border-radius: 4px; padding: 1px 4px; }
+.dt-message.md pre { margin: 0 0 6px; padding: 8px 10px; background: rgba(var(--tint), .07); border-radius: 6px; overflow-x: auto; }
+.dt-message.md pre code { background: none; padding: 0; white-space: pre; }
 .muted { color: var(--muted); }
 a.link { color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .err { color: var(--danger); font-size: 12px; white-space: pre-wrap; }
