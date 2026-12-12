@@ -20,8 +20,10 @@ const COLORS = ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8'
 
 // ---------- 保存する状態 ----------
 
-interface Saved { repos: string[]; current: string | null; showRemotes: boolean; sidebar: boolean }
-const saved: Saved = { repos: [], current: null, showRemotes: true, sidebar: true, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
+/** `hideRemotes` はリモートブランチを隠しているリポジトリ。表示の切り替えはリポジトリごとに覚える */
+interface Saved { repos: string[]; current: string | null; hideRemotes: string[]; sidebar: boolean }
+const saved: Saved = { repos: [], current: null, hideRemotes: [], sidebar: true, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
+const showRemotes = () => !!repo && !saved.hideRemotes.includes(repo.root);
 const save = () => localStorage.setItem('revitree', JSON.stringify(saved));
 
 // ---------- 表示中のリポジトリ ----------
@@ -86,6 +88,12 @@ function renderTopbar() {
 	const el = $('headBranch');
 	el.hidden = !repo;
 	$('switchBranchBtn').hidden = !repo;
+	// リモートが無ければ、リモートブランチの切り替えとフェッチは出さない
+	const hasRemotes = !!refs && refs.remotes.length > 0;
+	$('remoteToggle').hidden = !hasRemotes;
+	$('fetchBtn').hidden = !hasRemotes;
+	$('refreshBtn').hidden = !repo;
+	renderRemoteToggle();
 	if (!repo) return;
 	const head: Head = refs?.head ?? repo.head;
 	const [label, name, note] = head.kind === 'branch' ? ['現在のブランチ', head.name, '']
@@ -131,8 +139,8 @@ function showBranchDialog() {
 
 function renderRemoteToggle() {
 	const btn = $('remoteToggle');
-	btn.setAttribute('aria-pressed', String(saved.showRemotes));
-	btn.querySelector('.label')!.textContent = saved.showRemotes ? 'リモートブランチを隠す' : 'リモートブランチを表示';
+	btn.setAttribute('aria-pressed', String(showRemotes()));
+	btn.querySelector('.label')!.textContent = showRemotes() ? 'リモートブランチを隠す' : 'リモートブランチを表示';
 }
 
 // ---------- 履歴 ----------
@@ -142,7 +150,7 @@ function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
 	return {
 		maxCount: PAGE, skip: loaded.filter(x => x.item.kind === 'commit').length, order: 'date',
 		branches: branch ? [branch] : [],
-		remotes: saved.showRemotes ? (r?.remotes.map(x => x.name) ?? []) : [],
+		remotes: showRemotes() ? (r?.remotes.map(x => x.name) ?? []) : [],
 		tags: true, reflog: false, firstParent: false, mailmap: false, signature: false,
 		workingChanges: true, untracked: true, stashes: true, cursor: from
 	};
@@ -151,6 +159,7 @@ function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
 /** 読み込み中は進捗バーを流し、まだ1行も無ければ真ん中に読み込み中を出す */
 function setBusy(busy: boolean) {
 	$('progress').hidden = !busy;
+	$('refreshBtn').classList.toggle('working', busy);
 	$('initialLoading').hidden = !(busy && rows.length === 0);
 	$<HTMLButtonElement>('moreBtn').disabled = busy;
 }
@@ -204,7 +213,7 @@ function refLabels(hash: string, color: string): HTMLElement[] {
 	if (!refs) return [];
 	const out: HTMLElement[] = [];
 	const headName = refs.head.kind === 'branch' ? refs.head.name : null;
-	const remotes = saved.showRemotes ? refs.remoteBranches.filter(r => r.hash === hash && r.name !== 'HEAD') : [];
+	const remotes = showRemotes() ? refs.remoteBranches.filter(r => r.hash === hash && r.name !== 'HEAD') : [];
 	const merged = new Set<string>();
 	for (const b of refs.branches) {
 		if (b.hash !== hash) continue;
@@ -475,14 +484,17 @@ function closeRepo() {
 async function fetchAll() {
 	if (!repo) return;
 	const btn = $<HTMLButtonElement>('fetchBtn');
-	btn.disabled = true;
+	if (btn.classList.contains('working')) return;
+	btn.classList.add('working');
+	btn.querySelector('.label')!.textContent = 'フェッチ中…';
 	try {
 		await invoke('fetch', { repo: repo.root, remote: null, prune: false, pruneTags: false });
 		toast('フェッチしました');
 	} catch (e) {
 		toast(errorText(e), true);
 	} finally {
-		btn.disabled = false;
+		btn.classList.remove('working');
+		btn.querySelector('.label')!.textContent = 'すべてのリモートからフェッチ';
 	}
 	await loadHistory(false);
 }
@@ -500,7 +512,9 @@ $('history').addEventListener('scroll', () => {
 	if (!$('more').hidden && $('progress').hidden && el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_H * 4) loadHistory(true);
 });
 $('remoteToggle').addEventListener('click', () => {
-	saved.showRemotes = !saved.showRemotes;
+	if (!repo) return;
+	const root = repo.root;
+	saved.hideRemotes = showRemotes() ? [...saved.hideRemotes, root] : saved.hideRemotes.filter(p => p !== root);
 	save();
 	renderRemoteToggle();
 	loadHistory(false);

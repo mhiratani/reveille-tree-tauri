@@ -65,7 +65,7 @@ export function showDiff(t: DiffTarget) {
 		whole.innerHTML = showingWhole ? ICON.collapse : ICON.expand;
 		whole.title = showingWhole ? '変更の周りだけを表示' : 'ファイル全体を表示';
 		whole.disabled = true;
-		content.replaceChildren(loadingEl('差分を読み込んでいます…'));
+		content.replaceChildren(loadingEl());
 		try {
 			const d = await invoke<FileDiff>('file_diff', { repo: t.repo, from: t.from, to: t.to, path: t.path, oldPath: t.oldPath, context });
 			content.replaceChildren(render(d));

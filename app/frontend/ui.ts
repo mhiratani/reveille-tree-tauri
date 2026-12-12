@@ -66,10 +66,12 @@ export function modal(content: HTMLElement, onClose?: () => void): () => void {
 	return close;
 }
 
-/** 読み込み中の表示(スピナーと文言) */
-export function loadingEl(text = '読み込んでいます…'): HTMLElement {
+/** 読み込み中の表示。文字は出さず、跳ねる点だけを置いた領域の真ん中に出す */
+export function loadingEl(): HTMLElement {
 	const e = h('div', 'loading');
-	e.append(spinner(), h('span', '', text));
+	e.setAttribute('role', 'status');
+	e.setAttribute('aria-label', '読み込み中');
+	e.append(spinner());
 	return e;
 }
 

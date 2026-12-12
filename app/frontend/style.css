@@ -49,8 +49,19 @@ select:focus { outline: none; border-color: var(--accent); }
 /* トップバーのボタンは説明を下に、ボトムバーのボタンは上に出す */
 #topbar .icon-btn .tip { left: 0; top: calc(100% + 6px); }
 #bottombar .icon-btn .tip { right: 0; bottom: calc(100% + 6px); }
+#bottombar .icon-btn[hidden] { display: none; }
+/* リモートブランチの表示中は雲をアクセント色で薄く塗り、隠している間は斜線の雲を薄く出す */
 #remoteToggle .off, #remoteToggle[aria-pressed="false"] .on { display: none; }
-#remoteToggle[aria-pressed="false"] .off { display: block; }
+#remoteToggle[aria-pressed="false"] .off { display: block; opacity: .55; }
+#remoteToggle[aria-pressed="true"] { color: var(--accent); }
+#remoteToggle[aria-pressed="true"] .on path { fill: rgba(var(--tint), .15); }
+#remoteToggle:hover .off { opacity: 1; }
+/* フェッチ中は矢印が上下に揺れ、読み直し中は回る。その間は押せない */
+#fetchBtn.working, #refreshBtn.working { color: var(--accent); pointer-events: none; }
+#fetchBtn.working svg { animation: drop .9s ease-in-out infinite; }
+#refreshBtn.working svg { animation: spin .9s linear infinite; }
+@keyframes drop { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(2px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 #sidebar { width: 260px; min-width: 160px; background: var(--side-bg); display: flex; flex-direction: column; border-right: 1px solid var(--border); }
 #sidebar.collapsed { display: none; }
@@ -171,8 +182,11 @@ a.link { color: var(--accent); cursor: pointer; text-decoration: underline; text
 .k-conflicted .fname { color: #e0b030; font-weight: 600; }
 
 /* 読み込み中:グラフの丸に見立てた3つの点が、順に跳ねる */
-.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; padding: 8px 2px; }
-.loading.big { justify-content: center; padding: 48px 0; font-size: 13px; }
+.loading { display: flex; align-items: center; justify-content: center; padding: 8px 0; }
+.loading.big { padding: 56px 0; }
+/* 詳細の読み込み中は、台の真ん中(カードの並ぶ範囲の中央)に点を出す */
+.dt-loading { display: none; position: absolute; top: 0; bottom: 0; left: var(--graph-w); right: 0; padding: 0; }
+.row-details.is-loading .dt-loading { display: flex; }
 .loading[hidden] { display: none; }
 .spinner { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 2px; height: 22px; }
 .spinner i { flex: none; width: 9px; height: 9px; border-radius: 50%; animation: hop 1s ease-in-out infinite; box-shadow: 0 2px 6px rgba(116, 100, 240, .35); }
@@ -199,7 +213,7 @@ a.link { color: var(--accent); cursor: pointer; text-decoration: underline; text
 .viewer header .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer header .sub { flex: 1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer .content { flex: 1; overflow: auto; font: 12px/1.5 var(--mono); }
-.viewer .content > .loading { justify-content: center; padding: 48px 0; font-family: "Segoe UI", "Yu Gothic UI", sans-serif; }
+.viewer .content > .loading { height: 100%; padding: 0; }
 .viewer .note { padding: 16px; font-family: inherit; color: var(--muted); }
 table.diff { border-collapse: collapse; width: 100%; table-layout: fixed; }
 table.diff td { padding: 0 6px; white-space: pre-wrap; word-break: break-all; vertical-align: top; }
@@ -217,7 +231,7 @@ table.diff tr.skip td { color: var(--muted); background: var(--side-bg); text-al
 .branch-dialog header input { flex: 1; font: inherit; color: inherit; background: var(--input-bg); border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px; }
 .branch-dialog header input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--tint), .18); }
 .br-list { flex: 1; overflow: auto; padding: 4px 8px 12px; }
-.br-list > .loading { justify-content: center; padding: 40px 0; }
+.br-list > .loading { height: 100%; padding: 0; }
 .br-section { margin: 12px 8px 4px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; }
 .br-empty { padding: 24px; text-align: center; }
 .br-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border-radius: 12px; cursor: pointer; }
@@ -236,7 +250,7 @@ table.diff tr.skip td { color: var(--muted); background: var(--side-bg); text-al
 .br-up { flex: none; color: var(--muted); font-size: 11.5px; }
 .br-subject { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .br-meta { flex: none; text-align: right; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
-.br-meta .loading { padding: 0; }
+.br-meta .loading { padding: 0; min-width: 60px; }
 .br-author { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .br-filter { flex: none; width: 28px; height: 28px; opacity: 0; }
 .br-row:hover .br-filter, .br-filter.on { opacity: 1; }

@@ -32,7 +32,7 @@ export function openBranchDialog(host: BranchDialogHost) {
 	search.placeholder = 'ブランチ名・件名で探す';
 	head.append(h('span', 't', 'ブランチ'), search, iconButton(ICON.close, '閉じる(Esc)', () => close()));
 	const list = h('div', 'br-list');
-	list.append(loadingEl('ブランチを読み込んでいます…'));
+	list.append(loadingEl());
 	box.append(head, list);
 	const close = modal(box);
 	search.focus();
@@ -85,7 +85,7 @@ export function openBranchDialog(host: BranchDialogHost) {
 		if (list.classList.contains('busy')) return;
 		list.classList.add('busy');
 		r.classList.add('working');
-		r.querySelector('.br-meta')!.replaceChildren(loadingEl('切り替え中…'));
+		r.querySelector('.br-meta')!.replaceChildren(loadingEl());
 		const localExists = all.some(x => !x.remote && x.name === b.name);
 		try {
 			// リモート追跡ブランチは、同じ名前のローカルブランチがあればそちらへ、無ければ作って切り替える

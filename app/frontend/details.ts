@@ -42,7 +42,11 @@ const infoEl = h('div', 'dt-info');
 const filesEl = h('div', 'dt-files');
 const sideEl = h('div', 'dt-side');
 const resizer = h('div', 'dt-resizer');
-detailsEl.append(infoEl, filesEl, sideEl, resizer);
+/** 読み込み中は、情報とファイルを空にして、詳細全体の真ん中に跳ねる点を出す */
+const loadingBox = loadingEl();
+loadingBox.classList.add('dt-loading');
+detailsEl.append(infoEl, filesEl, sideEl, resizer, loadingBox);
+const setLoading = (on: boolean) => detailsEl.classList.toggle('is-loading', on);
 
 let host: DetailsHost;
 let token = 0;
@@ -121,8 +125,9 @@ export async function showDetails(sel: Selection) {
 	if (!repo) return;
 	const my = ++token;
 	const showLoading = () => {
-		infoEl.replaceChildren(loadingEl());
+		infoEl.replaceChildren();
 		filesEl.replaceChildren();
+		setLoading(true);
 	};
 	// 別の行を開くときは、前の行の内容が一瞬見えないよう、すぐに読み込み中にする。
 	// 同じ行の読み直し(フォルダの変化など)は今の内容を残し、時間がかかったときだけ読み込み中にする
@@ -163,6 +168,7 @@ export async function showDetails(sel: Selection) {
 		filesEl.replaceChildren();
 	} finally {
 		clearTimeout(timer);
+		if (my === token) setLoading(false);
 	}
 }
 
