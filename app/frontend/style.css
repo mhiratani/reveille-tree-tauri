@@ -288,3 +288,27 @@ button.primary { background: var(--grad); border-color: transparent; color: #fff
 button.primary:hover { color: #fff; box-shadow: 0 4px 14px rgba(116, 100, 240, .45); }
 button.danger { background: var(--danger); border-color: transparent; color: #fff; }
 button.danger:hover { color: #fff; filter: brightness(1.05); }
+
+/* 右クリックのメニュー */
+.ctx-menu { position: fixed; z-index: 90; min-width: 220px; max-width: 360px; padding: 6px; background: var(--bg); border: 1px solid rgba(var(--tint), .25); border-radius: 12px; box-shadow: var(--shadow-pop); animation: pop-in .12s ease-out; }
+.ctx-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-item { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font-size: 12.5px; }
+.ctx-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.ctx-item.danger { color: var(--danger); }
+.ctx-item.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+.ctx-item:active:not(:disabled) { transform: none; }
+.ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+/* 操作の指定を選ぶダイアログ */
+.dialog.form { width: min(480px, 92vw); max-height: 90vh; overflow: auto; }
+.dialog.form .field { margin-top: 12px; }
+.dialog .field select, .dialog .field textarea { font: 13px inherit; color: var(--fg); background: var(--input-bg); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
+.dialog .field textarea { min-height: 72px; resize: vertical; }
+.dialog .field select:focus, .dialog .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--tint), .18); }
+.dialog label.check { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--fg); font-size: 13px; cursor: pointer; }
+.dialog label.check input { margin: 0; accent-color: var(--accent); }
+.dialog label.check .hint { color: var(--muted); font-size: 11.5px; }
+.dialog .checks { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.dialog .checks label.check { margin-top: 4px; }
+.dialog .note { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.dialog .err:not(:empty) { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 10px; }
+.dialog.running .buttons .primary, .dialog.running .buttons .danger { opacity: .7; }

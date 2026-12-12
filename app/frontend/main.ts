@@ -8,6 +8,7 @@ import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
+import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
 import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, toast } from './ui';
@@ -259,8 +260,9 @@ const REF_ICON = {
 };
 
 /** ブランチ・タグ・スタッシュの札。左の印をそのコミットの線の色で塗り、札全体も同じ色で薄く塗る */
-function refPill(icon: keyof typeof REF_ICON, name: string, color: string, extra: string[] = [], cls = ''): HTMLElement {
+function refPill(icon: keyof typeof REF_ICON, name: string, color: string, extra: string[] = [], cls = '', onMenu?: (ev: MouseEvent) => void): HTMLElement {
 	const el = h('span', `ref ref-${icon}${cls ? ' ' + cls : ''}`);
+	if (onMenu) el.addEventListener('contextmenu', onMenu);
 	el.style.setProperty('--c', color);
 	const mark = h('span', 'ref-icon');
 	mark.innerHTML = REF_ICON[icon];
@@ -281,12 +283,12 @@ function refLabels(hash: string, color: string): HTMLElement[] {
 		if (b.hash !== hash) continue;
 		const same = remotes.filter(r => r.name === b.name);
 		same.forEach(r => merged.add(`${r.remote}/${r.name}`));
-		out.push(refPill('branch', b.name, color, same.map(r => r.remote), b.name === headName ? 'head' : ''));
+		out.push(refPill('branch', b.name, color, same.map(r => r.remote), b.name === headName ? 'head' : '', ev => branchMenu(ev, b.name)));
 	}
 	for (const r of remotes) {
-		if (!merged.has(`${r.remote}/${r.name}`)) out.push(refPill('branch', `${r.remote}/${r.name}`, color, [], 'remote'));
+		if (!merged.has(`${r.remote}/${r.name}`)) out.push(refPill('branch', `${r.remote}/${r.name}`, color, [], 'remote', ev => remoteBranchMenu(ev, r.remote, r.name)));
 	}
-	for (const t of refs.tags) if (t.hash === hash) out.push(refPill('tag', t.name, color));
+	for (const t of refs.tags) if (t.hash === hash) out.push(refPill('tag', t.name, color, [], '', ev => tagMenu(ev, t.name, t.annotated)));
 	return out;
 }
 
@@ -346,6 +348,11 @@ function renderRows() {
 		const key = rowKey(row);
 		el.dataset.key = key;
 		if (key === selected || key === compareWith) el.classList.add('selected');
+		el.addEventListener('contextmenu', ev => {
+			if (item.kind === 'commit') commitMenu(ev, item.commit);
+			else if (item.kind === 'stash') stashMenu(ev, item.stash);
+			else workingMenu(ev);
+		});
 		el.addEventListener('click', ev => {
 			if (ev.ctrlKey && selected && selected !== key) compare(key);
 			// 開いている行をもう一度クリックしたら閉じる
@@ -680,6 +687,11 @@ listen<string>('repo-changed', ev => {
 
 setSidebar(saved.sidebar);
 setupSidebarResize();
+setupActions({
+	repo: () => repo?.root ?? null,
+	refs: () => refs,
+	reload: () => loadHistory(false),
+});
 setupDetails({
 	repo: () => repo?.root ?? null,
 	select: (hash: string) => select(hash, true),

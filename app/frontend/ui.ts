@@ -20,7 +20,7 @@ export function errorText(e: unknown): string {
 		case 'failed': case 'conflict': return g.stderr;
 		case 'parse': case 'io': return g.detail;
 		case 'diffToolNotConfigured': return '差分エディタが設定されていません。';
-		default: return String(e);
+		default: return e instanceof Error ? e.message : String(e);
 	}
 }
 
