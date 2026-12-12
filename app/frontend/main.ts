@@ -8,7 +8,7 @@ import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
-import { closeDetails, isOpen, type Selection, setupResizer, showDetails } from './details';
+import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
 import { $, baseName, errorText, formatTime, h, toast } from './ui';
 
 const PAGE = 300;
@@ -125,10 +125,19 @@ function query(): LogQuery {
 	};
 }
 
+/** 読み込み中は進捗バーを流し、まだ1行も無ければ真ん中に読み込み中を出す */
+function setBusy(busy: boolean) {
+	$('progress').hidden = !busy;
+	$('initialLoading').hidden = !(busy && rows.length === 0);
+	$<HTMLButtonElement>('moreBtn').disabled = busy;
+}
+
 async function loadHistory(more: boolean) {
 	if (!repo) return;
 	const token = ++loading;
 	const path = repo.root;
+	if (!more && rows.length === 0) $('rows').hidden = true;
+	setBusy(true);
 	try {
 		if (!more) {
 			refs = await invoke<Refs>('list_refs', { repo: path });
@@ -144,6 +153,8 @@ async function loadHistory(more: boolean) {
 		if (token === loading) toast(errorText(e), true);
 	}
 	if (token !== loading) return;
+	setBusy(false);
+	$('rows').hidden = false;
 	renderTopbar();
 	renderBranchSelect();
 	renderRows();
@@ -231,11 +242,6 @@ function rowKey(row: Row): string {
 	return item.kind === 'commit' ? item.commit.hash : item.kind === 'stash' ? `stash@{${item.stash.index}}` : '*';
 }
 
-const detailsHost = {
-	repo: () => repo?.root ?? null,
-	select: (hash: string) => select(hash, true),
-	refLabels,
-};
 
 function headHash(): string | null {
 	const head = refs?.head;
@@ -262,17 +268,19 @@ function markSelected(scroll: boolean) {
 	}
 }
 
-function select(key: string, scroll = false) {
+/** `reveal` が false なら、詳細を見せるためのスクロールをしない(再読み込みのあと) */
+function select(key: string, scroll = false, reveal = true) {
 	const sel = selectionFor(key);
 	if (!sel) { toast('そのコミットはまだ読み込まれていません'); return; }
 	selected = key;
 	compareWith = null;
 	markSelected(scroll);
-	showDetails(detailsHost, sel);
+	placeDetails(reveal);
+	showDetails(sel);
 }
 
 /** 選んでいる行と、Ctrl+クリックした行を比べる。下の行(古い方)を変更前にする */
-function compare(key: string) {
+function compare(key: string, reveal = true) {
 	const ia = rows.findIndex(r => rowKey(r) === selected);
 	const ib = rows.findIndex(r => rowKey(r) === key);
 	if (ia < 0 || ib < 0) return;
@@ -283,7 +291,8 @@ function compare(key: string) {
 	if (!from) return;
 	compareWith = key;
 	markSelected(false);
-	showDetails(detailsHost, { kind: 'compare', from, to: rev(newer), fromLabel: label(older), toLabel: label(newer) });
+	placeDetails(reveal);
+	showDetails({ kind: 'compare', from, to: rev(newer), fromLabel: label(older), toLabel: label(newer) });
 }
 
 function unselect() {
@@ -291,17 +300,18 @@ function unselect() {
 	compareWith = null;
 	markSelected(false);
 	closeDetails();
+	redrawGraph();
 }
 
 /** 再読み込みのあと、選んでいた行がまだあれば詳細を読み直す */
 function refreshDetails() {
-	if (!selected || !isOpen()) return;
+	if (!selected) return;
 	if (!rows.some(r => rowKey(r) === selected)) { unselect(); return; }
 	if (compareWith) {
 		const other = compareWith;
-		if (rows.some(r => rowKey(r) === other)) compare(other); else select(selected);
+		if (rows.some(r => rowKey(r) === other)) compare(other, false); else select(selected, false, false);
 	} else {
-		select(selected);
+		select(selected, false, false);
 	}
 }
 
@@ -313,11 +323,28 @@ function moveSelection(delta: number) {
 	select(rowKey(next), true);
 }
 
+/** 詳細を選んだ行のすぐ下に置き、グラフを描き直す */
+function placeDetails(reveal: boolean) {
+	const anchor = $('rows').querySelector<HTMLElement>(`.row[data-key="${CSS.escape(selected ?? '')}"]`);
+	if (!anchor) return;
+	if (anchor.nextElementSibling !== detailsEl) anchor.after(detailsEl);
+	redrawGraph();
+	// 詳細が画面の外にはみ出すなら、見える位置までスクロールする
+	if (reveal) requestAnimationFrame(() => detailsEl.scrollIntoView({ block: 'nearest' }));
+}
+
+function redrawGraph() {
+	drawGraph($('graphSvg') as unknown as SVGSVGElement, headHash() ?? undefined);
+}
+
 /** 各行の丸と、次の行への線を描く(画面 設計書 §2.1) */
 function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 	const NS = 'http://www.w3.org/2000/svg';
 	const x = (col: number) => col * COL_W + COL_W / 2;
-	const y = (i: number) => i * ROW_H + ROW_H / 2;
+	// 詳細を開いている行より下は、詳細の高さの分だけ下にずれる
+	const open = detailsEl.isConnected ? rows.findIndex(r => rowKey(r) === selected) : -1;
+	const extra = open >= 0 ? detailsEl.offsetHeight : 0;
+	const y = (i: number) => i * ROW_H + ROW_H / 2 + (open >= 0 && i > open ? extra : 0);
 	const color = (n: number) => COLORS[n % COLORS.length];
 	let maxCol = 0;
 	const lines: SVGElement[] = [];
@@ -329,7 +356,9 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 			const p = document.createElementNS(NS, 'path');
 			const x1 = x(l.from), y1 = y(i), x2 = x(l.to), y2 = y(i + 1);
 			// 列が変わる線は曲線でつなぐ
-			p.setAttribute('d', x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}C${x1} ${y1 + ROW_H * .6} ${x2} ${y2 - ROW_H * .6} ${x2} ${y2}`);
+			// 列が変わる線は最初の1行分で曲がり、あとは真下へ伸ばす(詳細を開いた行の下でも形が変わらない)
+			const bend = y1 + ROW_H;
+			p.setAttribute('d', x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}C${x1} ${y1 + ROW_H * .6} ${x2} ${bend - ROW_H * .6} ${x2} ${bend}V${y2}`);
 			p.setAttribute('stroke', color(l.color));
 			p.setAttribute('stroke-width', '2');
 			p.setAttribute('fill', 'none');
@@ -350,7 +379,7 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 	const width = Math.max(48, (maxCol + 1) * COL_W + 8);
 	document.documentElement.style.setProperty('--graph-w', `${width}px`);
 	svg.setAttribute('width', String(width));
-	svg.setAttribute('height', String(rows.length * ROW_H));
+	svg.setAttribute('height', String(rows.length * ROW_H + extra));
 	svg.replaceChildren(...lines, ...dots);
 }
 
@@ -408,6 +437,11 @@ $('sidebarToggle').addEventListener('click', () => setSidebar(!saved.sidebar));
 $('refreshBtn').addEventListener('click', () => loadHistory(false));
 $('fetchBtn').addEventListener('click', fetchAll);
 $('moreBtn').addEventListener('click', () => loadHistory(true));
+// 一番下までスクロールしたら続きを読み込む(FR-HS-07)
+$('history').addEventListener('scroll', () => {
+	const el = $('history');
+	if (!$('more').hidden && $('progress').hidden && el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_H * 4) loadHistory(true);
+});
 $('remoteToggle').addEventListener('click', () => {
 	saved.showRemotes = !saved.showRemotes;
 	save();
@@ -431,8 +465,13 @@ listen<string>('repo-changed', ev => {
 });
 
 setSidebar(saved.sidebar);
-setupResizer();
-$('dtClose').addEventListener('click', unselect);
+setupDetails({
+	repo: () => repo?.root ?? null,
+	select: (hash: string) => select(hash, true),
+	refLabels,
+	close: unselect,
+	relayout: redrawGraph,
+});
 renderRemoteToggle();
 renderRepos();
 renderTopbar();

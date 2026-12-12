@@ -2,7 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FileDiff } from '../../bindings/FileDiff';
 import type { DiffLine } from '../../bindings/DiffLine';
-import { errorText, h, modal } from './ui';
+import { errorText, h, loadingEl, modal } from './ui';
 
 export interface DiffTarget {
 	repo: string;
@@ -27,7 +27,7 @@ export function showDiff(t: DiffTarget) {
 	const whole = h('button', '', 'ファイル全体');
 	const closeBtn = h('button', '', '閉じる');
 	head.append(title, sub, whole, closeBtn);
-	const content = h('div', 'content', '読み込み中…');
+	const content = h('div', 'content');
 	box.append(head, content);
 	const close = modal(box);
 	closeBtn.addEventListener('click', close);
@@ -35,12 +35,15 @@ export function showDiff(t: DiffTarget) {
 	let context = CONTEXT;
 	const load = async () => {
 		whole.textContent = context === CONTEXT ? 'ファイル全体' : '変更の周りだけ';
+		whole.disabled = true;
+		content.replaceChildren(loadingEl('差分を読み込んでいます…'));
 		try {
 			const d = await invoke<FileDiff>('file_diff', { repo: t.repo, from: t.from, to: t.to, path: t.path, oldPath: t.oldPath, context });
 			content.replaceChildren(render(d));
 		} catch (e) {
 			content.replaceChildren(h('div', 'err', errorText(e)));
 		}
+		whole.disabled = false;
 	};
 	whole.addEventListener('click', () => { context = context === CONTEXT ? WHOLE : CONTEXT; load(); });
 	load();

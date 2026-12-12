@@ -54,3 +54,17 @@ export function modal(content: HTMLElement, onClose?: () => void): () => void {
 	document.body.append(overlay);
 	return close;
 }
+
+/** 読み込み中の表示(スピナーと文言) */
+export function loadingEl(text = '読み込んでいます…'): HTMLElement {
+	const e = h('div', 'loading');
+	e.append(spinner(), h('span', '', text));
+	return e;
+}
+
+/** グラフの丸に見立てた3つの点が、線の上で順に跳ねる */
+export function spinner(): HTMLElement {
+	const e = h('span', 'spinner');
+	e.append(h('i'), h('i'), h('i'));
+	return e;
+}
