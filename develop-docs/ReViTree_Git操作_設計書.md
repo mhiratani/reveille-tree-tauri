@@ -82,8 +82,11 @@ sequenceDiagram
 | `FileChange` | `path`, `oldPath`, `kind` | `oldPath` は名前が変わったときだけ |
 | `ChangeKind` | `Added` / `Modified` / `Deleted` / `Renamed` / `Copied` / `TypeChanged` / `Untracked` / `Conflicted` | 変更の種類 |
 | `FileContent` | `text`, `binary`, `encoding` | バイナリ（先頭 8000 バイトに NUL がある）なら `text` は null。`encoding` は読み取りに使った文字コード |
+| `FileDiff` | `binary`, `hunks` | 1つのファイルの差分。バイナリなら `hunks` は空 |
+| `Hunk` | `oldStart`, `newStart`, `lines` | 変更のまとまり。行番号は 1 から |
+| `DiffLine` | `kind`, `old`, `new`, `text` | `kind` は `Context` / `Added` / `Removed`。`old` / `new` はその側の行番号で、その側に無い行は null |
 
-差分の行の対応づけ（並べて表示するための計算）は画面で行い、`revitree-git` は比べる2つの中身を返すだけにする。
+どの行が変わったかは Git の差分（`diff`）に任せる。削除と追加の並びを左右に組にして並べるのは画面で行う。
 
 ### 2.4 履歴の行とグラフ
 
@@ -122,6 +125,7 @@ sequenceDiagram
 | `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z` | FR-HS-04、FR-DT-03 |
 | `commit_details` | `repo`, `hash`, `mailmap`, `signature` | `CommitDetails`。`files` は最初の親との差 | `show -s --format=...`、`diff-tree -r -M -z --name-status` | FR-DT-01 |
 | `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]` | FR-DT-02、FR-DT-03 |
+| `file_diff` | `repo`, `from`, `to`, `path`, `oldPath`, `context` | `FileDiff` | `diff -M -U<context> <from> [<to>] -- [<oldPath>] <path>`。`from` が null なら空のツリー（`hash-object -t tree --stdin`）と、`from` と `to` が両方 null なら `diff --no-index -- /dev/null <path>` で未追跡のファイルを比べる。`to` が null なら作業ツリーと比べる | FR-DT-05、FR-DT-07 |
 | `file_at` | `repo`, `rev`, `path` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
 | `tag_details` | `repo`, `name` | `TagDetails`。軽量タグなら null | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |
 | `read_user` | `repo` | `UserConfig`（`local` と `global` の `name` / `email`。未設定は null） | `config --local / --global --get` | FR-CF-01、FR-CF-02 |
@@ -203,7 +207,8 @@ sequenceDiagram
 | コミットのないリポジトリ | `Head::Unborn` が返り、`list_commits` が空で失敗しない |
 | HEAD が切り離されている | `Head::Detached` が返る |
 | マージコミットがある | `parents` が2つ。`cherry_pick` / `revert` で `mainline` を渡せる |
-| 名前が変わったファイル | `Renamed` と `oldPath` が返る |
+| 名前が変わったファイル | `Renamed` と `oldPath` が返り、`file_diff` に `oldPath` を渡すと中身の差分だけが返る |
+| 最初のコミット・未追跡のファイル・バイナリ | `file_diff` がすべて追加の行、またはバイナリの印を返す |
 | 空白・日本語・記号を含むパスとブランチ名 | そのまま往復する |
 | 注釈付きタグと軽量タグ | `annotated` が区別され、`tag_details` が注釈付きだけで中身を返す |
 | 未追跡のファイルを含むスタッシュ | `stash_push` と `stash_pop` で未追跡のファイルも戻る |
