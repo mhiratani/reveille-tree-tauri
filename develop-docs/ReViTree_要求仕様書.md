@@ -2,7 +2,7 @@
 
 > 更新：2026/12/12 新規作成（初版）
 
-ReViTree（Repository View by Tree）は、Git リポジトリの履歴をグラフで表示し、画面から Git の操作を行う Windows のデスクトップアプリである。初版に含める FR の範囲は §7 で決める。
+ReveilleTree（略称 ReViTree）は、Git リポジトリの履歴をグラフで表示し、画面から Git の操作を行う Windows のデスクトップアプリである。初版に含める FR の範囲は §7 で決める。
 
 ## 1. 用語
 

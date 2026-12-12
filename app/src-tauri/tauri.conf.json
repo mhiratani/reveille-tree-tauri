@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "ReViTree",
+  "productName": "ReveilleTree",
   "version": "0.1.0",
   "identifier": "app.revitree.desktop",
   "build": {
@@ -10,7 +10,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "ReViTree", "width": 1360, "height": 860, "resizable": true }
+      { "label": "main", "title": "ReveilleTree", "width": 1360, "height": 860, "resizable": true }
     ],
     "security": { "csp": null }
   },
@@ -19,7 +19,7 @@
     "targets": ["msi", "nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": {
-      "wix": { "language": "ja-JP" }
+      "wix": { "language": "ja-JP", "upgradeCode": "82e4b6d1-7e1d-5e08-b26e-70d11a21740a" }
     }
   }
 }
