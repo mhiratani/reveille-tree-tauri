@@ -394,3 +394,17 @@ label.sd-switch { position: relative; display: inline-block; width: 36px; height
 .sd-err:not(:empty) { margin: 0 20px 8px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 10px; }
 .sd-foot { display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .sd-foot .spacer { flex: 1; }
+
+/* リポジトリの設定 */
+.sd-small { padding: 3px 10px; font-size: 12px; border-radius: 7px; }
+.sd-small.danger-text { color: var(--danger); }
+.sd-remote-name { font-weight: 700; }
+.sd-remote-actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.sd-remote-actions .sd-switch { margin-right: 6px; }
+.sd-row.sd-add { justify-content: flex-start; }
+.sd-pad { padding: 2px 0 6px; }
+.sd-row.sd-link { gap: 8px; }
+.sd-link input { flex: 1; min-width: 0; font: 12.5px var(--mono); color: var(--fg); background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+.sd-link input:focus { outline: none; border-color: var(--accent); }
+.sd-link input.bad { border-color: var(--danger); }
+.sd-arrow { color: var(--muted); }

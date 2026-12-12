@@ -15,7 +15,7 @@ import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { applyColumns, COLUMN_IDS, type ColumnId, loadSettings, saveSetting, setting, toggleTheme } from './settings';
+import { applyColumns, COLUMN_IDS, type ColumnId, loadSettings, repoSettings, saveSetting, setting, toggleTheme } from './settings';
 import { openSettingsDialog } from './settingsDialog';
 import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, relativeTime, setSettingsOpener, toast } from './ui';
 
@@ -79,6 +79,7 @@ function repoItem(r: RepoEntry): HTMLElement {
 	el.append(icon, body);
 	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
 	el.addEventListener('contextmenu', ev => showMenu(ev, r.name || baseName(r.path), [
+		{ label: 'リポジトリの設定…', run: () => { (r.path === saved.current ? Promise.resolve() : openRepo(r.path)).then(() => showSettings('repo')); } },
 		{ label: 'エクスプローラーで開く', disabled: ssh, run: () => invoke('open_folder', { path: r.path }).catch(e => toast(errorText(e), true)) },
 		{ label: 'フルパスをコピー', run: () => navigator.clipboard.writeText(r.path).then(() => toast('フルパスをコピーしました'), e => toast(`コピーできませんでした: ${e}`, true)) },
 		{ label: '表示名を変更…', run: () => renameRepo(r) },
@@ -150,7 +151,7 @@ function showTime(sec: number): string {
 	return f === 'date' ? formatTime(sec).slice(0, 10) : formatTime(sec);
 }
 
-function showSettings(focus?: 'diffTool') {
+function showSettings(focus?: 'diffTool' | 'repo') {
 	openSettingsDialog({
 		repo: repo?.root ?? null,
 		repoName: repo ? (repoEntry(repo.root)?.name || baseName(repo.root)) : '',
@@ -287,11 +288,12 @@ function renderRemoteToggle() {
 
 /** `loaded` は読み込み済みの行。続きを読むときは、その次から読む */
 function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
+	const rs = repoSettings(repo!.root);
 	return {
 		maxCount: setting<number>('history.pageSize'), skip: loaded.filter(x => x.item.kind === 'commit').length, order: setting<CommitOrder>('history.order'),
 		branches: branch ? [branch] : [],
-		remotes: showRemotes() ? (r?.remotes.map(x => x.name) ?? []) : [],
-		tags: setting<boolean>('history.tags'), reflog: false, firstParent: false, mailmap: setting<boolean>('history.mailmap'), signature: setting<boolean>('history.signature'),
+		remotes: showRemotes() ? (r?.remotes.map(x => x.name).filter(n => !rs.hiddenRemotes.includes(n)) ?? []) : [],
+		tags: setting<boolean>('history.tags'), reflog: rs.reflog, firstParent: rs.firstParent, mailmap: setting<boolean>('history.mailmap'), signature: setting<boolean>('history.signature'),
 		workingChanges: setting<boolean>('history.workingChanges'), untracked: setting<boolean>('history.untracked'), stashes: setting<boolean>('history.stashes'), cursor: from
 	};
 }
@@ -354,7 +356,8 @@ function refLabels(hash: string, color: string): HTMLElement[] {
 	if (!refs) return [];
 	const out: HTMLElement[] = [];
 	const headName = refs.head.kind === 'branch' ? refs.head.name : null;
-	const remotes = showRemotes() ? refs.remoteBranches.filter(r => r.hash === hash && r.name !== 'HEAD') : [];
+	const hidden = repo ? repoSettings(repo.root).hiddenRemotes : [];
+	const remotes = showRemotes() ? refs.remoteBranches.filter(r => r.hash === hash && r.name !== 'HEAD' && !hidden.includes(r.remote)) : [];
 	const merged = new Set<string>();
 	for (const b of refs.branches) {
 		if (b.hash !== hash) continue;

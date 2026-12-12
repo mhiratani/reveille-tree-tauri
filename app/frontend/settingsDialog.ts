@@ -5,7 +5,10 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import type { ConfigChange } from '../../bindings/ConfigChange';
 import type { ConfigScope } from '../../bindings/ConfigScope';
 import type { DiffTool } from '../../bindings/DiffTool';
-import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, replaceSettings, saveSettings, type SettingValue } from './settings';
+import type { Refs } from '../../bindings/Refs';
+import type { Remote } from '../../bindings/Remote';
+import { formDialog } from './menu';
+import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, type RepoSettings, repoSettings, replaceSettings, saveRepoSettings, saveSettings, type SettingValue, toRepoSettings } from './settings';
 import { errorText, h, modal, toast } from './ui';
 
 type GitKind = 'text' | 'bool' | 'select' | 'difftool';
@@ -45,7 +48,7 @@ export interface SettingsTarget {
 	repo: string | null;
 	repoName: string;
 	/** 最初に開く場所 */
-	focus?: 'diffTool';
+	focus?: 'diffTool' | 'repo';
 	/** 保存したあと(表示を作り直す) */
 	saved(): void;
 }
@@ -70,8 +73,10 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		stored.local = l;
 		effective = e;
 	};
+	let remotes: Remote[] = [];
+	const loadRemotes = async () => { if (t.repo) remotes = (await invoke<Refs>('list_refs', { repo: t.repo })).remotes; };
 	try {
-		await loadGit();
+		await Promise.all([loadGit(), loadRemotes()]);
 	} catch (e) {
 		toast(errorText(e), true);
 		close();
@@ -84,7 +89,10 @@ export async function openSettingsDialog(t: SettingsTarget) {
 	const lower = (k: string) => k.toLowerCase();
 	const gitValue = (scope: Scope, key: string) => gitEdits[scope].get(key) ?? stored[scope][lower(key)] ?? '';
 
-	let mainTab: 'git' | 'app' = 'git';
+	let mainTab: 'git' | 'app' | 'repo' = t.focus === 'repo' && t.repo ? 'repo' : 'git';
+	/** 編集中のリポジトリの設定 */
+	let repoEdit: RepoSettings | null = t.repo ? repoSettings(t.repo) : null;
+	const repoBefore = JSON.stringify(repoEdit);
 	let scope: Scope = t.focus || !t.repo ? 'global' : 'local';
 	let appTab = APP_SETTINGS[0].id;
 
@@ -238,6 +246,123 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		pane.append(card);
 	};
 
+	// ---------- リポジトリの設定 ----------
+	const smallButton = (label: string, run: () => void, cls = '') => {
+		const b = h('button', 'sd-small' + (cls ? ' ' + cls : ''), label);
+		b.type = 'button';
+		b.addEventListener('click', run);
+		return b;
+	};
+	/** リモートの操作はその場で Git に行い、終わったら一覧と履歴を読み直す */
+	const remoteOp = (spec: Parameters<typeof formDialog>[0]) => formDialog({
+		...spec,
+		run: async v => {
+			await spec.run(v);
+			await loadRemotes();
+			render();
+			t.saved();
+		},
+	});
+	const remoteRow = (r: Remote) => {
+		const rs = repoEdit!;
+		const l = h('div', 'sd-label');
+		l.append(h('div', 'sd-remote-name', r.name), h('div', 'sd-hint', `フェッチ: ${r.fetchUrl}`));
+		if (r.pushUrl) l.append(h('div', 'sd-hint', `プッシュ: ${r.pushUrl}`));
+		const shown = toggle(!rs.hiddenRemotes.includes(r.name), v => { rs.hiddenRemotes = v ? rs.hiddenRemotes.filter(x => x !== r.name) : [...rs.hiddenRemotes, r.name]; });
+		shown.title = '履歴にこのリモートのブランチを出す';
+		const buttons = h('div', 'sd-remote-actions');
+		buttons.append(
+			shown,
+			smallButton('フェッチ', () => remoteOp({
+				title: 'リモートからフェッチ', message: `${r.name} からフェッチします。`, okLabel: 'フェッチする',
+				fields: [{ kind: 'check', key: 'prune', label: 'リモートに無いブランチを消す(--prune)' }, { kind: 'check', key: 'pruneTags', label: 'リモートに無いタグも消す(--prune-tags)' }],
+				run: v => invoke('fetch', { repo: t.repo, remote: r.name, prune: v.prune, pruneTags: v.pruneTags }),
+			})),
+			smallButton('編集', () => remoteOp({
+				title: 'リモートを編集', okLabel: '変更する',
+				fields: [
+					{ kind: 'text', key: 'name', label: '名前', value: r.name, required: true },
+					{ kind: 'text', key: 'fetchUrl', label: 'フェッチ用の URL', value: r.fetchUrl, required: true },
+					{ kind: 'text', key: 'pushUrl', label: 'プッシュ用の URL(空ならフェッチ用と同じ)', value: r.pushUrl ?? '' },
+				],
+				run: async v => {
+					await invoke('edit_remote', { repo: t.repo, old: r.name, new: v.name, fetchUrl: v.fetchUrl, pushUrl: (v.pushUrl as string) || null });
+					if (v.name !== r.name && rs.hiddenRemotes.includes(r.name)) rs.hiddenRemotes = rs.hiddenRemotes.map(x => x === r.name ? v.name as string : x);
+				},
+			})),
+			smallButton('プルーン', () => remoteOp({
+				title: 'リモート追跡ブランチを整理', message: `${r.name} にもう無いリモート追跡ブランチを消します。`, okLabel: 'プルーンする',
+				run: () => invoke('prune_remote', { repo: t.repo, name: r.name }),
+			})),
+			smallButton('削除', () => remoteOp({
+				title: 'リモートを削除', message: `リモート ${r.name} を削除します。リモート追跡ブランチも消えます。`, okLabel: '削除する', danger: true,
+				run: async () => {
+					await invoke('remove_remote', { repo: t.repo, name: r.name });
+					rs.hiddenRemotes = rs.hiddenRemotes.filter(x => x !== r.name);
+				},
+			}), 'danger-text'),
+		);
+		const row = h('div', 'sd-row sd-remote');
+		row.append(l, buttons);
+		return row;
+	};
+	const renderRepo = (pane: HTMLElement) => {
+		const rs = repoEdit!;
+		pane.append(h('p', 'sd-note', `${t.repoName} だけに効く、ReViTree が覚える設定です。リモートの操作はボタンを押したときに実行します。`));
+
+		const rcard = h('section', 'sd-section');
+		rcard.append(h('h4', '', 'リモート'));
+		if (!remotes.length) rcard.append(h('div', 'sd-row sd-hint', 'リモートはありません'));
+		for (const r of remotes) rcard.append(remoteRow(r));
+		const add = smallButton('＋ リモートを追加', () => remoteOp({
+			title: 'リモートを追加', okLabel: '追加する',
+			fields: [
+				{ kind: 'text', key: 'name', label: '名前', value: remotes.length ? '' : 'origin', required: true },
+				{ kind: 'text', key: 'fetchUrl', label: 'フェッチ用の URL', required: true, placeholder: '例: https://github.com/owner/repo.git' },
+				{ kind: 'text', key: 'pushUrl', label: 'プッシュ用の URL(空ならフェッチ用と同じ)' },
+				{ kind: 'check', key: 'fetchNow', label: '追加したらフェッチする', value: true },
+			],
+			run: v => invoke('add_remote', { repo: t.repo, name: v.name, fetchUrl: v.fetchUrl, pushUrl: (v.pushUrl as string) || null, fetchNow: v.fetchNow }),
+		}));
+		const addRow = h('div', 'sd-row sd-add');
+		addRow.append(add);
+		rcard.append(addRow);
+		pane.append(rcard);
+
+		const hcard = h('section', 'sd-section');
+		hcard.append(h('h4', '', '履歴'));
+		hcard.append(row('最初の親だけをたどって表示する', 'マージで取り込んだ側のコミットを出さない(--first-parent)', toggle(rs.firstParent, v => { rs.firstParent = v; }), 'sd-boolean'));
+		hcard.append(row('reflog にだけ残っているコミットも表示する', '消したブランチや書き換える前のコミットも出す(--reflog)', toggle(rs.reflog, v => { rs.reflog = v; }), 'sd-boolean'));
+		pane.append(hcard);
+
+		const icard = h('section', 'sd-section');
+		icard.append(h('h4', '', 'Issue へのリンク'));
+		icard.append(h('div', 'sd-hint sd-pad', 'コミットのメッセージで正規表現に合った部分を、URL へのリンクにします。URL の $1 は1つめの ( ) に合った文字に置き換えます。例: #(\\d+) → https://github.com/owner/repo/issues/$1'));
+		rs.issueLinks.forEach((link, i) => {
+			const r = h('div', 'sd-row sd-link');
+			const pat = h('input');
+			pat.type = 'text';
+			pat.placeholder = '正規表現(例: #(\\d+))';
+			pat.value = link.pattern;
+			pat.spellcheck = false;
+			const check = () => { try { new RegExp(pat.value); pat.classList.remove('bad'); } catch { pat.classList.add('bad'); } };
+			pat.addEventListener('input', () => { link.pattern = pat.value; check(); });
+			check();
+			const url = h('input');
+			url.type = 'text';
+			url.placeholder = 'URL(例: https://…/issues/$1)';
+			url.value = link.url;
+			url.spellcheck = false;
+			url.addEventListener('input', () => { link.url = url.value; });
+			r.append(pat, h('span', 'sd-arrow', '→'), url, smallButton('✕', () => { rs.issueLinks.splice(i, 1); render(); }, 'danger-text'));
+			icard.append(r);
+		});
+		const addLink = h('div', 'sd-row sd-add');
+		addLink.append(smallButton('＋ 規則を追加', () => { rs.issueLinks.push({ pattern: '', url: '' }); render(); }));
+		icard.append(addLink);
+		pane.append(icard);
+	};
+
 	// ---------- 枠 ----------
 	const body = h('div', 'sd-body');
 	const err = h('div', 'err sd-err');
@@ -245,10 +370,10 @@ export async function openSettingsDialog(t: SettingsTarget) {
 	const foot = h('footer', 'sd-foot');
 	const render = () => {
 		toolSlots.length = 0;
-		head.replaceChildren(h('h3', '', '設定'), segmented<'git' | 'app'>([['git', 'Git の設定'], ['app', 'アプリの設定']], mainTab, v => { mainTab = v; render(); }, 'sd-main'));
+		head.replaceChildren(h('h3', '', '設定'), segmented<'git' | 'app' | 'repo'>([['git', 'Git の設定'], ['app', 'アプリの設定'], ['repo', 'リポジトリの設定', !t.repo]], mainTab, v => { mainTab = v; render(); }, 'sd-main'));
 		const keepScroll = body.scrollTop;
 		body.replaceChildren();
-		if (mainTab === 'git') renderGit(body); else renderApp(body);
+		if (mainTab === 'git') renderGit(body); else if (mainTab === 'app') renderApp(body); else renderRepo(body);
 		body.scrollTop = keepScroll;
 		const button = (label: string, title: string, run: () => void) => {
 			const b = h('button', '', label);
@@ -262,6 +387,9 @@ export async function openSettingsDialog(t: SettingsTarget) {
 			button('書き出す', '保存してあるアプリの設定を JSON ファイルに書き出す', exportSettings),
 			button('読み込む', 'JSON ファイルの内容でアプリの設定を置き換える', importSettings),
 			button('ファイルを開く', 'アプリの設定のファイル(settings.json)を既定のエディタで開く', () => { invoke('open_settings_file').catch(e => toast(String(e), true)); }),
+		] : mainTab === 'repo' ? [
+			button('書き出す', 'このリポジトリの設定を JSON ファイルに書き出す(保存していない変更も含む)', exportRepo),
+			button('読み込む', 'JSON ファイルの内容でこのリポジトリの設定を置き換える(保存するまで反映しない)', importRepo),
 		] : [];
 		const cancel = button('キャンセル', '', close);
 		const ok = h('button', 'primary', '保存');
@@ -293,6 +421,28 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		}
 	};
 
+	const exportRepo = async () => {
+		const path = await save({ title: 'リポジトリの設定の書き出し先', defaultPath: `${t.repoName || 'repository'}-revitree.json`, filters: [{ name: 'JSON', extensions: ['json'] }] });
+		if (!path) return;
+		try {
+			await invoke('write_json_file', { path, value: repoEdit });
+			toast(`${path} に書き出しました`);
+		} catch (e) {
+			err.textContent = String(e);
+		}
+	};
+	const importRepo = async () => {
+		const path = await open({ title: '読み込むリポジトリの設定', filters: [{ name: 'JSON', extensions: ['json'] }] });
+		if (typeof path !== 'string') return;
+		try {
+			repoEdit = toRepoSettings(await invoke<Record<string, unknown>>('read_json_file', { path }));
+			render();
+			toast('読み込みました。「保存」で反映します');
+		} catch (e) {
+			err.textContent = String(e);
+		}
+	};
+
 	const saveAll = async (ok: HTMLButtonElement) => {
 		ok.disabled = true;
 		err.textContent = '';
@@ -306,6 +456,10 @@ export async function openSettingsDialog(t: SettingsTarget) {
 				if (changes.length) await invoke('write_git_config', { repo: sc === 'local' ? t.repo : null, scope: sc, changes });
 			}
 			await saveSettings(app);
+			if (t.repo && repoEdit && JSON.stringify(repoEdit) !== repoBefore) {
+				repoEdit.issueLinks = repoEdit.issueLinks.filter(l => l.pattern.trim());
+				await saveRepoSettings(t.repo, repoEdit);
+			}
 			close();
 			t.saved();
 			toast('設定を保存しました');

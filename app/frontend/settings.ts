@@ -145,6 +145,69 @@ export async function saveSetting(key: string, value: SettingValue) {
 	await saveSettings({ ...allSettings(), [key]: value });
 }
 
+// ---------- リポジトリの設定(FR-CF-03〜05、FR-HS-10、11、FR-RM-07) ----------
+
+/** メッセージの中の Issue 番号を URL に変える規則。`url` の $1 などは `pattern` のグループで置き換える */
+export interface IssueLink { pattern: string; url: string }
+
+export interface RepoSettings {
+	firstParent: boolean;
+	reflog: boolean;
+	/** 履歴に出さないリモート */
+	hiddenRemotes: string[];
+	issueLinks: IssueLink[];
+}
+
+/** リポジトリの設定。設定のファイルの `repositories` に、リポジトリのキーごとに置く。形の違う値は既定値にする */
+export function repoSettings(root: string): RepoSettings {
+	const all = stored.repositories;
+	return toRepoSettings(all && typeof all === 'object' ? (all as Record<string, unknown>)[root] : null);
+}
+
+/** JSON の値をリポジトリの設定として読む。形の違う値は既定値にする */
+export function toRepoSettings(v: unknown): RepoSettings {
+	const r = (v && typeof v === 'object' ? v : null) as Partial<RepoSettings> | null;
+	const list = <T>(v: unknown, ok: (x: unknown) => x is T): T[] => Array.isArray(v) ? v.filter(ok) : [];
+	return {
+		firstParent: r?.firstParent === true,
+		reflog: r?.reflog === true,
+		hiddenRemotes: list(r?.hiddenRemotes, (x): x is string => typeof x === 'string'),
+		issueLinks: list(r?.issueLinks, (x): x is IssueLink => !!x && typeof (x as IssueLink).pattern === 'string' && typeof (x as IssueLink).url === 'string'),
+	};
+}
+
+export async function saveRepoSettings(root: string, rs: RepoSettings) {
+	const all = { ...(stored.repositories && typeof stored.repositories === 'object' ? stored.repositories as Record<string, unknown> : {}) };
+	const empty = !rs.firstParent && !rs.reflog && !rs.hiddenRemotes.length && !rs.issueLinks.length;
+	if (empty) delete all[root]; else all[root] = rs;
+	const next: Record<string, unknown> = { ...stored, repositories: all };
+	if (!Object.keys(all).length) delete next.repositories;
+	await invoke('write_settings', { settings: next });
+	stored = next;
+}
+
+/** メッセージを、Issue へのリンクを含む部品の並びにする。規則の正規表現が正しくなければ、その規則は使わない */
+export function linkify(text: string, links: IssueLink[]): (string | { text: string; url: string })[] {
+	const rules = links.flatMap(l => { try { return l.pattern ? [{ re: new RegExp(l.pattern, 'g'), url: l.url }] : []; } catch { return []; } });
+	let parts: (string | { text: string; url: string })[] = [text];
+	for (const { re, url } of rules) {
+		parts = parts.flatMap(p => {
+			if (typeof p !== 'string') return [p];
+			const out: (string | { text: string; url: string })[] = [];
+			let last = 0;
+			for (const m of p.matchAll(re)) {
+				if (!m[0]) continue;
+				out.push(p.slice(last, m.index));
+				out.push({ text: m[0], url: url.replace(/\$(\d)/g, (_, n) => m[Number(n)] ?? '') });
+				last = m.index! + m[0].length;
+			}
+			out.push(p.slice(last));
+			return out.filter(x => x !== '');
+		});
+	}
+	return parts;
+}
+
 // ここより上の定義をすべて使うので、読み込みの最後に当てる。
 // 「OS に合わせる」のとき、OS のテーマが変わったらボタンの絵も合わせる
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);

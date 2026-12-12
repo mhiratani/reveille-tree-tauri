@@ -6,7 +6,7 @@ import type { FileChange } from '../../bindings/FileChange';
 import type { Stash } from '../../bindings/Stash';
 import { showDiff } from './diffView';
 import { formDialog, showMenu } from './menu';
-import { setting } from './settings';
+import { linkify, repoSettings, setting } from './settings';
 import { errorText, h, loadingEl, toast } from './ui';
 
 /** 詳細に表示するもの */
@@ -223,7 +223,19 @@ function commitInfo(d: CommitDetails, stash: string | null): HTMLElement[] {
 	items.push(['日時', fullTime(c.authorTime)]);
 	if (d.signer) items.push(['署名', d.signer]);
 	const out = [meta(items)];
-	if (d.body) out.push(h('div', 'dt-message', d.body));
+	if (d.body) {
+		// リポジトリの設定の規則で、Issue 番号を Issue へのリンクにする(FR-DT-13)
+		const msg = h('div', 'dt-message');
+		const repo = host.repo();
+		for (const part of linkify(d.body, repo ? repoSettings(repo).issueLinks : [])) {
+			if (typeof part === 'string') { msg.append(part); continue; }
+			const a = h('a', 'link', part.text);
+			a.title = part.url;
+			a.addEventListener('click', () => { invoke('open_url', { url: part.url }).catch(e => toast(String(e), true)); });
+			msg.append(a);
+		}
+		out.push(msg);
+	}
 	return out;
 }
 

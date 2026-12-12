@@ -71,6 +71,30 @@ pub fn import_settings(app: AppHandle, path: String) -> Result<Map<String, Value
     Ok(settings)
 }
 
+/// 選んだファイルに JSON を書く(リポジトリの設定の書き出し、FR-CF-05)
+#[tauri::command(async)]
+pub fn write_json_file(path: String, value: Value) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {}", path, e))
+}
+
+/// 選んだファイルを JSON のオブジェクトとして読む(リポジトリの設定の読み込み、FR-CF-05)
+#[tauri::command(async)]
+pub fn read_json_file(path: String) -> Result<Map<String, Value>, String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
+    parse_object(&text)
+}
+
+/// URL をブラウザで開く(Issue へのリンク、FR-DT-13)。http と https だけを開く
+#[tauri::command(async)]
+pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(format!("http か https の URL だけを開けます: {}", url));
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 /// インストールされているフォント
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontInfo {

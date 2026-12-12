@@ -53,16 +53,24 @@ export function relativeTime(sec: number): string {
 export const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p;
 
 /** 重ねて出すダイアログ。閉じるときに呼ぶ関数を返す */
+/** 開いているダイアログ。重ねて開いたときは、いちばん上だけが Esc で閉じる */
+const modalStack: HTMLElement[] = [];
+
 export function modal(content: HTMLElement, onClose?: () => void): () => void {
 	const overlay = h('div', 'overlay');
 	overlay.append(content);
+	modalStack.push(overlay);
+	let closed = false;
 	const close = () => {
+		if (closed) return;
+		closed = true;
 		overlay.remove();
+		modalStack.splice(modalStack.indexOf(overlay), 1);
 		document.removeEventListener('keydown', onKey, true);
 		onClose?.();
 	};
 	const onKey = (ev: KeyboardEvent) => {
-		if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
+		if (ev.key === 'Escape' && modalStack[modalStack.length - 1] === overlay) { ev.stopPropagation(); close(); }
 	};
 	overlay.addEventListener('mousedown', ev => { if (ev.target === overlay) close(); });
 	document.addEventListener('keydown', onKey, true);

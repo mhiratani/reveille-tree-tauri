@@ -74,6 +74,9 @@ pub fn run() {
             settings::export_settings,
             settings::import_settings,
             settings::list_fonts,
+            settings::write_json_file,
+            settings::read_json_file,
+            settings::open_url,
         ])
         .run(tauri::generate_context!())
         .expect("ReViTree を起動できない");
