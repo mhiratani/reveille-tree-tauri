@@ -125,10 +125,6 @@ function applySettings() {
 	root.setProperty('--mono', fontFamily(setting<string>('font.mono'), DEFAULT_MONO_FONT));
 }
 
-// 「OS に合わせる」のとき、OS のテーマが変わったらボタンの絵も合わせる
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
-applySettings();
-
 export type ColumnId = 'date' | 'author' | 'commit';
 export const COLUMN_IDS: ColumnId[] = ['date', 'author', 'commit'];
 
@@ -148,3 +144,8 @@ export function applyColumns(widths?: Partial<Record<ColumnId, number>>) {
 export async function saveSetting(key: string, value: SettingValue) {
 	await saveSettings({ ...allSettings(), [key]: value });
 }
+
+// ここより上の定義をすべて使うので、読み込みの最後に当てる。
+// 「OS に合わせる」のとき、OS のテーマが変わったらボタンの絵も合わせる
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
+applySettings();
