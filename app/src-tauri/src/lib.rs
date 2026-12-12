@@ -1,6 +1,7 @@
 //! ReViTree のアプリ本体。画面からの呼び出しを revitree-git の関数へ渡し、リポジトリの変化を知らせる。
 
 mod commands;
+mod github;
 mod settings;
 mod terminal;
 mod watch;
@@ -59,6 +60,7 @@ pub fn run() {
             commands::fetch,
             commands::add_remote,
             commands::clone_repo,
+            github::github_create_repo,
             commands::edit_remote,
             commands::remove_remote,
             commands::prune_remote,

@@ -74,7 +74,14 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		effective = e;
 	};
 	let remotes: Remote[] = [];
-	const loadRemotes = async () => { if (t.repo) remotes = (await invoke<Refs>('list_refs', { repo: t.repo })).remotes; };
+	/** 現在のブランチ。HEAD が切り離されているか、まだコミットが無ければ null */
+	let headBranch: string | null = null;
+	const loadRemotes = async () => {
+		if (!t.repo) return;
+		const refs = await invoke<Refs>('list_refs', { repo: t.repo });
+		remotes = refs.remotes;
+		headBranch = refs.head.kind === 'branch' ? refs.head.name : null;
+	};
 	try {
 		await Promise.all([loadGit(), loadRemotes()]);
 	} catch (e) {
@@ -281,6 +288,49 @@ export async function openSettingsDialog(t: SettingsTarget) {
 			t.saved();
 		},
 	});
+	/** GitHub にリポジトリを作り、リモートに足して、現在のブランチを push する(FR-RM-09)。ログインは Git Credential Manager に任せる */
+	const githubButton = () => {
+		const repo = t.repo!;
+		const ssh = repo.startsWith('ssh://');
+		const b = smallButton('＋ GitHub に作って追加', () => remoteOp({
+			title: 'GitHub に作って追加',
+			message: 'ログインしている GitHub のアカウントに空のリポジトリを作り、リモートに足します。ログインしていなければ、Git のログインの画面が開きます。',
+			okLabel: '作って追加する',
+			fields: [
+				{ kind: 'text', key: 'repoName', label: 'GitHub のリポジトリ名', value: repo.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '', required: true },
+				{ kind: 'text', key: 'description', label: '説明(省略できます)' },
+				{ kind: 'check', key: 'private', label: '非公開にする', value: true },
+				{ kind: 'text', key: 'remote', label: 'リモートの名前', value: remotes.some(r => r.name === 'origin') ? 'github' : 'origin', required: true },
+				headBranch
+					? { kind: 'check', key: 'push', label: `${headBranch} を push して、上流ブランチにする`, value: true }
+					: { kind: 'note', text: '現在のブランチが無いので、push はしません。' },
+			],
+			run: async v => {
+				const remote = String(v.remote).trim();
+				if (remotes.some(r => r.name === remote)) throw new Error(`リモート ${remote} はもうあります`);
+				const created = await invoke<{ fullName: string; cloneUrl: string; htmlUrl: string }>('github_create_repo', { name: v.repoName, description: v.description ?? '', private: !!v.private });
+				// GitHub に作れたあとの失敗は、もう一度押すと作り直しになるので、ダイアログを閉じて通知で知らせる
+				try {
+					await invoke('add_remote', { repo, name: remote, fetchUrl: created.cloneUrl, pushUrl: null, fetchNow: false });
+				} catch (e) {
+					toast(`GitHub に ${created.fullName} を作りましたが、リモートに足せませんでした: ${errorText(e)}`, true);
+					return;
+				}
+				if (!headBranch || !v.push) {
+					toast(`GitHub に ${created.fullName} を作り、リモート ${remote} に足しました`);
+					return;
+				}
+				try {
+					await invoke('push_branch', { repo, args: { name: headBranch, remotes: [remote], setUpstream: true, force: 'none' } });
+					toast(`GitHub に ${created.fullName} を作り、${headBranch} を push しました`);
+				} catch (e) {
+					toast(`GitHub に ${created.fullName} を作り、リモート ${remote} に足しましたが、push できませんでした: ${errorText(e)}`, true);
+				}
+			},
+		}));
+		if (ssh) { b.disabled = true; b.title = 'SSH 先のリポジトリでは使えません'; }
+		return b;
+	};
 	const remoteRow = (r: Remote) => {
 		const rs = repoEdit!;
 		const l = h('div', 'sd-label');
@@ -381,7 +431,7 @@ export async function openSettingsDialog(t: SettingsTarget) {
 			run: v => invoke('add_remote', { repo: t.repo, name: v.name, fetchUrl: v.fetchUrl, pushUrl: (v.pushUrl as string) || null, fetchNow: v.fetchNow }),
 		}));
 		const addRow = h('div', 'sd-row sd-add');
-		addRow.append(add);
+		addRow.append(add, githubButton());
 		rcard.append(addRow);
 		pane.append(rcard);
 
