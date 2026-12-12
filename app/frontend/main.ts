@@ -72,22 +72,11 @@ function repoItem(r: RepoEntry): HTMLElement {
 	const ssh = isSsh(r.path);
 	const body = h('div', 'body');
 	body.append(h('div', 'name', r.name || baseName(r.path)), h('div', 'sub', ssh ? r.path.slice('ssh://'.length) : r.path));
-	const actions = h('span', 'actions');
-	const action = (text: string, title: string, run: () => void, cls = '') => {
-		const b = h('button', cls, text);
-		b.type = 'button';
-		b.title = title;
-		b.addEventListener('click', ev => { ev.stopPropagation(); run(); });
-		actions.append(b);
-	};
 	const togglePin = () => { r.pinned = !r.pinned; save(); renderRepos(); };
-	action(r.pinned ? '★' : '☆', r.pinned ? 'お気に入りから外す' : 'お気に入りに追加', togglePin, r.pinned ? 'on' : '');
-	action('✎', '表示名を変更', () => renameRepo(r));
-	action('✕', '連携解除(フォルダは削除されません)', () => removeRepo(r), 'rm');
 	const icon = h('span', 'icon' + (ssh ? ' ssh' : ''));
 	icon.innerHTML = ssh ? ICON_SERVER : ICON_FOLDER;
 	icon.title = ssh ? 'SSH 先のリポジトリ' : 'この PC のリポジトリ';
-	el.append(icon, body, actions);
+	el.append(icon, body);
 	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
 	el.addEventListener('contextmenu', ev => showMenu(ev, r.name || baseName(r.path), [
 		{ label: 'エクスプローラーで開く', disabled: ssh, run: () => invoke('open_folder', { path: r.path }).catch(e => toast(errorText(e), true)) },
