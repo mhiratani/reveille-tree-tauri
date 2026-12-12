@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use revitree_git::{
-    AddTag, ArchiveFormat, CherryPick, CommitDetails, CommitPage, FileDiff, ConfigScope, CreateBranch, FileChange, FileContent, GitError, LocalGit, LogQuery, Merge, PushBranch, Pull, Refs,
+    AddTag, ArchiveFormat, BranchSummary, CherryPick, CommitDetails, CommitPage, FileDiff, ConfigScope, CreateBranch, FileChange, FileContent, GitError, LocalGit, LogQuery, Merge, PushBranch, Pull, Refs,
     RepoInfo, ResetMode, Stash, TagDetails, UserConfig,
 };
 use tauri::State;
@@ -26,6 +26,11 @@ pub fn open_repo(s: State<Git>, path: String) -> Result<RepoInfo, GitError> {
 #[tauri::command(async)]
 pub fn list_refs(s: State<Git>, repo: String) -> Result<Refs, GitError> {
     revitree_git::list_refs(git(&s)?, Path::new(&repo))
+}
+
+#[tauri::command(async)]
+pub fn list_branch_summaries(s: State<Git>, repo: String) -> Result<Vec<BranchSummary>, GitError> {
+    revitree_git::list_branch_summaries(git(&s)?, Path::new(&repo))
 }
 
 #[tauri::command(async)]

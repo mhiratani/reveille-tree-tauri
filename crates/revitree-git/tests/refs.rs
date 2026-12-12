@@ -47,3 +47,25 @@ fn コミットのないリポジトリでも読める() {
     let refs = list_refs(&LocalGit::new().unwrap(), dir.path()).unwrap();
     assert!(refs.branches.is_empty() && refs.tags.is_empty() && refs.remotes.is_empty());
 }
+
+#[test]
+fn ブランチの一覧は新しい順で_最後のコミットの件名を持つ() {
+    let remote = tempfile::tempdir().unwrap();
+    common::git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+    let dir = common::new_repo();
+    let d = dir.path();
+    common::commit(d, "a.txt", "古いコミット");
+    common::git(d, &["checkout", "-q", "-b", "機能/新しい"]);
+    std::fs::write(d.join("b.txt"), "b").unwrap();
+    common::git(d, &["add", "b.txt"]);
+    common::git(d, &["-c", "user.name=作成者", "commit", "-q", "--date=2100-01-01T00:00:00", "-m", "新しいコミット"]);
+    common::git(d, &["remote", "add", "origin", &remote.path().to_string_lossy()]);
+    common::git(d, &["push", "-q", "origin", "main"]);
+    let g = revitree_git::LocalGit::new().unwrap();
+    let list = revitree_git::list_branch_summaries(&g, d).unwrap();
+    let names: Vec<_> = list.iter().map(|b| (b.remote.as_deref(), b.name.as_str(), b.subject.as_str())).collect();
+    assert_eq!(names[0], (None, "機能/新しい", "新しいコミット"));
+    assert!(names.contains(&(Some("origin"), "main", "古いコミット")));
+    assert!(names.contains(&(None, "main", "古いコミット")));
+    assert_eq!(list.len(), 3);
+}

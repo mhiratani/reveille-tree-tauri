@@ -59,6 +59,7 @@ sequenceDiagram
 | `Branch` | `name`, `hash`, `upstream` | ローカルブランチ。`upstream` は上流ブランチの名前（なければ null） |
 | `RemoteBranch` | `remote`, `name`, `hash` | `origin/main` なら `remote` は `origin`、`name` は `main`。リモートの HEAD は `name` が `HEAD` |
 | `Tag` | `name`, `hash`, `annotated` | `hash` は指しているコミット。`annotated` は注釈付きか |
+| `BranchSummary` | `name`, `remote`, `hash`, `upstream`, `subject`, `authorName`, `commitTime` | ブランチの一覧に出す情報。`remote` はリモート追跡ブランチのときだけ、`subject` 以降は最後のコミットの件名・作成者・コミット日時 |
 | `Remote` | `name`, `fetchUrl`, `pushUrl` | `pushUrl` はフェッチ用と同じなら null |
 
 ### 2.2 コミット
@@ -121,6 +122,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | `open_repo` | `path` | `RepoInfo` | `rev-parse --show-toplevel`、`symbolic-ref -q HEAD` | FR-RP-01 |
 | `list_refs` | `repo` | `Refs` | `for-each-ref --format=...`、`remote -v` | FR-HS-02、FR-HS-06 |
+| `list_branch_summaries` | `repo` | `BranchSummary` の一覧（最後のコミットが新しい順。リモートの HEAD は除く） | `for-each-ref --sort=-committerdate refs/heads refs/remotes` | FR-BR-02、FR-BR-03 |
 | `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
 | `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=...` | FR-HS-03 |
 | `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z`、行数は `diff -M --numstat -z HEAD`（HEAD が無ければ数えない） | FR-HS-04、FR-DT-03 |

@@ -23,6 +23,10 @@
 				</button>
 				<span id="repoName"></span>
 				<span id="headBranch" hidden></span>
+				<button id="switchBranchBtn" class="icon-btn" type="button" hidden>
+					<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 7h11.5M12.5 4l3 3-3 3M16 13H4.5M7.5 10l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					<span class="tip" role="tooltip"><span class="label">ブランチの一覧・切り替え</span></span>
+				</button>
 			</header>
 			<div id="progress" hidden></div>
 			<div id="columns">
@@ -35,7 +39,7 @@
 				<div id="more" hidden><button id="moreBtn">さらに読み込む</button></div>
 			</div>
 			<footer id="bottombar">
-				<label class="bb-branch">ブランチ <select id="branchSelect"></select></label>
+				<button id="branchFilter" class="bb-filter" type="button" hidden></button>
 				<span class="spacer"></span>
 				<button id="remoteToggle" class="icon-btn" type="button" aria-pressed="true">
 					<svg class="on" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 15.5h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.3 9.6 3 3 0 0 0 6 15.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>

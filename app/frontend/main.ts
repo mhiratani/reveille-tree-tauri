@@ -8,6 +8,7 @@ import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
+import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
 import { $, baseName, errorText, formatTime, h, toast } from './ui';
 
@@ -84,6 +85,7 @@ function renderTopbar() {
 	$('repoName').textContent = repo ? baseName(repo.root) : 'ReViTree';
 	const el = $('headBranch');
 	el.hidden = !repo;
+	$('switchBranchBtn').hidden = !repo;
 	if (!repo) return;
 	const head: Head = refs?.head ?? repo.head;
 	const [label, name, note] = head.kind === 'branch' ? ['現在のブランチ', head.name, '']
@@ -95,17 +97,36 @@ function renderTopbar() {
 
 // ---------- ボトムバー ----------
 
-function renderBranchSelect() {
-	const sel = $<HTMLSelectElement>('branchSelect');
-	sel.replaceChildren(new Option('すべて', ''));
-	for (const b of refs?.branches ?? []) sel.append(new Option(b.name, b.name));
-	if (saved.showRemotes) {
-		for (const r of refs?.remoteBranches ?? []) {
-			if (r.name !== 'HEAD') sel.append(new Option(`${r.remote}/${r.name}`, `refs/remotes/${r.remote}/${r.name}`));
-		}
+/** 履歴を絞り込んでいるときだけ、ボトムバーの左に「表示: 名前 ✕」を出す。クリックで絞り込みをやめる */
+function renderBranchFilter() {
+	if (branch && refs) {
+		// 絞り込んでいたブランチが消えたら、すべての表示に戻す
+		const exists = branch.startsWith('refs/remotes/')
+			? refs.remoteBranches.some(r => `refs/remotes/${r.remote}/${r.name}` === branch)
+			: refs.branches.some(b => b.name === branch);
+		if (!exists) branch = '';
 	}
-	if (![...sel.options].some(o => o.value === branch)) branch = '';
-	sel.value = branch;
+	const el = $<HTMLButtonElement>('branchFilter');
+	el.hidden = !branch;
+	el.replaceChildren(h('span', 'muted', '表示:'), h('b', '', filterLabel(branch)), h('span', 'x', '✕'));
+	el.title = 'クリックで、すべてのブランチの表示に戻す';
+}
+
+function setBranchFilter(value: string) {
+	branch = value;
+	$('history').scrollTop = 0;
+	loadHistory(false);
+}
+
+function showBranchDialog() {
+	if (!repo) return;
+	openBranchDialog({
+		repo: repo.root,
+		headName: refs?.head.kind === 'branch' ? refs.head.name : null,
+		filter: branch,
+		onSwitched: () => loadHistory(false),
+		onFilter: setBranchFilter,
+	});
 }
 
 function renderRemoteToggle() {
@@ -157,7 +178,7 @@ async function loadHistory(more: boolean) {
 	setBusy(false);
 	$('rows').hidden = false;
 	renderTopbar();
-	renderBranchSelect();
+	renderBranchFilter();
 	renderRows();
 	if (!more) refreshDetails();
 }
@@ -441,7 +462,7 @@ function closeRepo() {
 	rows = [];
 	saved.current = null;
 	renderTopbar();
-	renderBranchSelect();
+	renderBranchFilter();
 	renderRows();
 	$('more').hidden = true;
 }
@@ -479,10 +500,8 @@ $('remoteToggle').addEventListener('click', () => {
 	renderRemoteToggle();
 	loadHistory(false);
 });
-$<HTMLSelectElement>('branchSelect').addEventListener('change', ev => {
-	branch = (ev.target as HTMLSelectElement).value;
-	loadHistory(false);
-});
+$('branchFilter').addEventListener('click', () => setBranchFilter(''));
+$('switchBranchBtn').addEventListener('click', showBranchDialog);
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }
 	if (ev.key === 'F5' || (ev.ctrlKey && ev.key.toLowerCase() === 'r')) { ev.preventDefault(); loadHistory(false); }

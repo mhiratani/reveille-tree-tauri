@@ -36,6 +36,16 @@ export function formatTime(sec: number): string {
 	return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 今からどれくらい前かを書く。1週間より前は日付にする */
+export function relativeTime(sec: number): string {
+	const diff = Date.now() / 1000 - sec;
+	if (diff < 60) return 'たった今';
+	if (diff < 3600) return `${Math.floor(diff / 60)}分前`;
+	if (diff < 86400) return `${Math.floor(diff / 3600)}時間前`;
+	if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}日前`;
+	return formatTime(sec).slice(0, 10);
+}
+
 export const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p;
 
 /** 重ねて出すダイアログ。閉じるときに呼ぶ関数を返す */

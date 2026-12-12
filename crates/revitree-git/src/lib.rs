@@ -26,7 +26,7 @@ pub use graph::{GraphCell, GraphLine};
 pub use log::{list_commits, Commit, CommitOrder, CommitPage, LogQuery, Row, RowItem, SignatureStatus};
 pub use model::{Head, RepoInfo};
 pub use ops::*;
-pub use refs::{list_refs, Branch, Refs, Remote, RemoteBranch, Tag};
+pub use refs::{list_branch_summaries, list_refs, Branch, BranchSummary, Refs, Remote, RemoteBranch, Tag};
 pub use repo::open_repo;
 pub use runner::{GitRunner, GitVersion, LocalGit, MIN_GIT_VERSION};
 pub use stash::{list_stashes, Stash};
