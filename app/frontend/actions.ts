@@ -195,6 +195,26 @@ export function commitMenu(ev: MouseEvent, c: Commit) {
 
 // ---------- ブランチ・リモート追跡ブランチ・タグ ----------
 
+/** 札をダブルクリックしたときのチェックアウト。確かめてから切り替える。いまのブランチなら何もしない */
+export function checkoutByLabel(kind: 'branch' | 'remote' | 'tag', name: string, remote = '') {
+	if (kind === 'branch') {
+		if (current() === name) return;
+		confirmRun('ブランチをチェックアウト', `${name} に切り替えます。`, 'チェックアウトする', () => git('checkout', { target: name }, `${name} に切り替えました`));
+	} else if (kind === 'remote') {
+		const full = `${remote}/${name}`;
+		if (host.refs()?.branches.some(b => b.name === name)) {
+			if (current() === name) return;
+			confirmRun('ブランチをチェックアウト', `${full} と同じ名前のローカルブランチ ${name} に切り替えます。`, 'チェックアウトする', () => git('checkout', { target: name }, `${name} に切り替えました`));
+		} else formDialog({
+			title: 'リモートのブランチをチェックアウト', message: `${full} からローカルブランチを作ってチェックアウトします。`,
+			fields: [{ kind: 'text', key: 'localName', label: 'ローカルブランチの名前', value: name, required: true }], okLabel: 'チェックアウトする',
+			run: v => git('checkout_remote_branch', { remoteBranch: full, localName: v.localName }, `${v.localName} に切り替えました`),
+		});
+	} else {
+		confirmRun('タグをチェックアウト', `タグ ${name} をチェックアウトします。HEAD はブランチから切り離されます。`, 'チェックアウトする', () => git('checkout', { target: `refs/tags/${name}` }, `${name} をチェックアウトしました`));
+	}
+}
+
 export function branchMenu(ev: MouseEvent, name: string) {
 	const isCurrent = current() === name;
 	const upstream = host.refs()?.branches.find(b => b.name === name)?.upstream ?? null;

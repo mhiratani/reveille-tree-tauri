@@ -12,7 +12,7 @@ import type { SshHost } from '../../bindings/SshHost';
 import type { Row } from '../../bindings/Row';
 import { ICON_FOLDER, ICON_SERVER, openAddRepoDialog } from './addRepoDialog';
 import { showMenu } from './menu';
-import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
+import { branchMenu, checkoutByLabel, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
 import { applyColumns, COLUMN_IDS, type ColumnId, graphColor, isShortcut, loadSettings, repoSettings, saveSetting, setting, toggleTheme } from './settings';
@@ -340,9 +340,14 @@ const REF_ICON = {
 };
 
 /** ブランチ・タグ・スタッシュの札。左の印をそのコミットの線の色で塗り、札全体も同じ色で薄く塗る */
-function refPill(icon: keyof typeof REF_ICON, name: string, color: string, extra: string[] = [], cls = '', onMenu?: (ev: MouseEvent) => void): HTMLElement {
+function refPill(icon: keyof typeof REF_ICON, name: string, color: string, extra: string[] = [], cls = '', onMenu?: (ev: MouseEvent) => void, onOpen?: () => void): HTMLElement {
 	const el = h('span', `ref ref-${icon}${cls ? ' ' + cls : ''}`);
 	if (onMenu) el.addEventListener('contextmenu', onMenu);
+	if (onOpen) {
+		// ダブルクリックの2回目のクリックで行の詳細が閉じないよう、行へ伝えない
+		el.addEventListener('click', ev => { if (ev.detail > 1) ev.stopPropagation(); });
+		el.addEventListener('dblclick', ev => { ev.stopPropagation(); onOpen(); });
+	}
 	el.style.setProperty('--c', color);
 	const mark = h('span', 'ref-icon');
 	mark.innerHTML = REF_ICON[icon];
@@ -364,12 +369,12 @@ function refLabels(hash: string, color: string): HTMLElement[] {
 		if (b.hash !== hash) continue;
 		const same = remotes.filter(r => r.name === b.name);
 		same.forEach(r => merged.add(`${r.remote}/${r.name}`));
-		out.push(refPill('branch', b.name, color, same.map(r => r.remote), b.name === headName ? 'head' : '', ev => branchMenu(ev, b.name)));
+		out.push(refPill('branch', b.name, color, same.map(r => r.remote), b.name === headName ? 'head' : '', ev => branchMenu(ev, b.name), () => checkoutByLabel('branch', b.name)));
 	}
 	for (const r of remotes) {
-		if (!merged.has(`${r.remote}/${r.name}`)) out.push(refPill('branch', `${r.remote}/${r.name}`, color, [], 'remote', ev => remoteBranchMenu(ev, r.remote, r.name)));
+		if (!merged.has(`${r.remote}/${r.name}`)) out.push(refPill('branch', `${r.remote}/${r.name}`, color, [], 'remote', ev => remoteBranchMenu(ev, r.remote, r.name), () => checkoutByLabel('remote', r.name, r.remote)));
 	}
-	for (const t of refs.tags) if (t.hash === hash) out.push(refPill('tag', t.name, color, [], '', ev => tagMenu(ev, t.name, t.annotated)));
+	for (const t of refs.tags) if (t.hash === hash) out.push(refPill('tag', t.name, color, [], '', ev => tagMenu(ev, t.name, t.annotated), () => checkoutByLabel('tag', t.name)));
 	return out;
 }
 

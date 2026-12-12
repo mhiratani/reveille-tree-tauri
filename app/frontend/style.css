@@ -168,7 +168,7 @@ select:focus { outline: none; border-color: var(--accent); }
 .row > .c-desc { display: flex; align-items: center; }
 .row .subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* ブランチ・タグの札:角を少し丸め、そのコミットの線の色(--c)で薄く塗る。左の印は線の色で塗りつぶす */
-.ref { flex: none; display: inline-flex; align-items: stretch; height: 19px; margin-right: 5px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, transparent); overflow: hidden; font-size: 12px; line-height: 17px; }
+.ref { flex: none; display: inline-flex; align-items: stretch; height: 19px; margin-right: 5px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, transparent); overflow: hidden; font-size: 12px; line-height: 17px; user-select: none; }
 .ref-icon { display: flex; align-items: center; padding: 0 4px; background: var(--c); color: #fff; }
 .ref-icon svg { stroke: currentColor; stroke-width: 1.5; fill: currentColor; }
 .ref-icon svg path[fill="none"] { fill: none; }
