@@ -1,12 +1,13 @@
 // 選んだ行のすぐ下(次の行との間)に開く詳細(FR-DT-01〜04)。グラフの線はこの間を通り抜ける
-import { setting } from './settings';
 import { invoke } from '@tauri-apps/api/core';
 import type { ChangeKind } from '../../bindings/ChangeKind';
 import type { CommitDetails } from '../../bindings/CommitDetails';
 import type { FileChange } from '../../bindings/FileChange';
 import type { Stash } from '../../bindings/Stash';
 import { showDiff } from './diffView';
-import { errorText, h, loadingEl } from './ui';
+import { formDialog, showMenu } from './menu';
+import { setting } from './settings';
+import { errorText, h, loadingEl, toast } from './ui';
 
 /** 詳細に表示するもの */
 export type Selection =
@@ -22,6 +23,8 @@ export interface DetailsHost {
 	close(): void;
 	/** 詳細の高さが変わったのでグラフを描き直す */
 	relayout(): void;
+	/** ファイルを戻したあと、履歴を読み直す */
+	reload(): void;
 }
 
 const KIND_LABEL: Record<ChangeKind, string> = {
@@ -238,7 +241,7 @@ function fileRow(f: FileChange, base: DiffBase, name: string, depth: number): HT
 		row.append(h('span', 'fstat muted', '(未追跡)'));
 	}
 	row.title = `${KIND_LABEL[f.kind]}: ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}`;
-	row.addEventListener('click', () => showDiff({
+	const open = () => showDiff({
 		repo: base.repo,
 		// 未追跡のファイルはどのリビジョンにも無いので、何もない状態と比べる
 		from: f.kind === 'untracked' ? null : base.from,
@@ -246,8 +249,43 @@ function fileRow(f: FileChange, base: DiffBase, name: string, depth: number): HT
 		path: f.path,
 		oldPath: f.oldPath,
 		label: base.label,
-	}));
+	});
+	row.addEventListener('click', open);
+	row.addEventListener('contextmenu', ev => fileMenu(ev, f, base, open));
 	return row;
+}
+
+/** ファイルの右クリック(FR-DT-08、09、14) */
+function fileMenu(ev: MouseEvent, f: FileChange, base: DiffBase, open: () => void) {
+	const remote = base.repo.startsWith('ssh://');
+	const short = (rev: string) => rev.length === 40 ? rev.slice(0, 8) : rev;
+	const copy = (text: string, what: string) => navigator.clipboard.writeText(text).then(() => toast(`${what}をコピーしました`), e => toast(`コピーできませんでした: ${e}`, true));
+	const restore = (rev: string, path: string, title: string, message: string) => formDialog({
+		title, message: `${message}\n作業中のファイルの変更は失われます。`, okLabel: '戻す', danger: true,
+		run: async () => {
+			await invoke('restore_file', { repo: base.repo, rev, path });
+			toast(`${path} を戻しました`);
+			host.reload();
+		},
+	});
+	// 比べている2つのうち、新しい側(作業中のファイルなら HEAD)と古い側。そのリビジョンにファイルがあるときだけ戻せる
+	const toRev = base.to;
+	const fromRev = base.from;
+	const oldPath = f.oldPath ?? f.path;
+	showMenu(ev, f.path, [
+		{ label: '差分を表示', run: open },
+		{ label: '既定のエディタで開く', disabled: remote || f.kind === 'deleted', run: () => { invoke('open_in_editor', { repo: base.repo, path: f.path }).catch(e => toast(errorText(e), true)); } },
+		'separator',
+		...(toRev
+			? [{ label: `${short(toRev)} の内容に戻す…`, danger: true, disabled: f.kind === 'deleted', run: () => restore(toRev, f.path, 'ファイルを戻す', `${f.path} を ${short(toRev)} の内容に戻します。`) }]
+			: []),
+		{ label: toRev ? `${short(fromRev ?? '')} の内容に戻す…` : '変更を取り消す(HEAD の内容に戻す)…', danger: true,
+			disabled: !fromRev || f.kind === 'added' || f.kind === 'untracked',
+			run: () => restore(fromRev!, oldPath, toRev ? 'ファイルを戻す' : '変更を取り消す', `${oldPath} を ${toRev ? short(fromRev!) : 'HEAD'} の内容に戻します。`) },
+		'separator',
+		{ label: 'パスをコピー', run: () => copy(f.path, 'パス') },
+		{ label: 'フルパスをコピー', run: () => copy(`${base.repo.replace(/[\\/]+$/, '')}/${f.path}`, 'フルパス') },
+	]);
 }
 
 interface Folder { folders: Map<string, Folder>; files: FileChange[] }

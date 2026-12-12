@@ -533,6 +533,22 @@ function headHash(): string | null {
 	return null;
 }
 
+/** HEAD のコミットを選んで見える位置に出す(FR-HS-14) */
+function jumpToHead() {
+	const head = headHash();
+	if (!head) { toast('HEAD にはまだコミットがありません'); return; }
+	if (!rows.some(r => rowKey(r) === head)) { toast('HEAD のコミットはまだ読み込まれていません'); return; }
+	select(head, true);
+}
+
+/** いま選んでいる行より下の、次のスタッシュを選ぶ。最後のスタッシュの次は最初に戻る(FR-HS-14) */
+function jumpToNextStash() {
+	const stashes = rows.map((r, i) => ({ key: rowKey(r), i, stash: r.item.kind === 'stash' })).filter(x => x.stash);
+	if (!stashes.length) { toast('スタッシュはありません'); return; }
+	const now = rows.findIndex(r => rowKey(r) === selected);
+	select((stashes.find(x => x.i > now) ?? stashes[0]).key, true);
+}
+
 function selectionFor(key: string): Selection | null {
 	const row = rows.find(r => rowKey(r) === key);
 	if (!row) return null;
@@ -765,6 +781,8 @@ document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key === ',' && !document.querySelector('.overlay')) { ev.preventDefault(); showSettings(); }
 	if (document.querySelector('.overlay') || (ev.target as HTMLElement).closest('input, select, textarea')) return;
 	if (ev.key === 'Escape') unselect();
+	if (ev.ctrlKey && ev.key.toLowerCase() === 'h') { ev.preventDefault(); jumpToHead(); }
+	if (ev.ctrlKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); jumpToNextStash(); }
 	if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSelection(1); }
 	if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSelection(-1); }
 });
@@ -785,6 +803,7 @@ setupDetails({
 	select: (hash: string) => select(hash, true),
 	close: unselect,
 	relayout: redrawGraph,
+	reload: () => loadHistory(false),
 });
 renderRemoteToggle();
 renderRepos();
