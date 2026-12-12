@@ -23,7 +23,7 @@ ReViTree（Repository View by Tree）は、Git リポジトリの履歴をグラ
 | ID | 前提 |
 | --- | --- |
 | PRE-01 | Windows 11 で動く |
-| PRE-02 | 利用者の PC に Git がインストールされている。SSH 先のリポジトリでは、接続先のマシンに Git がある |
+| PRE-02 | 利用者の PC に Git 2.40 以降がインストールされている。SSH 先のリポジトリでは、接続先のマシンに Git 2.40 以降がある |
 | PRE-03 | SSH 先への接続は、利用者の PC の OpenSSH と秘密鍵で行う |
 
 ## 3. 機能要求：リポジトリと表示
@@ -150,7 +150,7 @@ ReViTree（Repository View by Tree）は、Git リポジトリの履歴をグラ
 | FR-RM-05 | リモートを削除する | 利用者 | リポジトリの設定のリモート | `remote remove <名前>` | なし |
 | FR-RM-06 | リモートにもう無いリモート追跡ブランチを消す | 利用者 | リポジトリの設定のリモート | `remote prune <名前>` | なし |
 | FR-RM-07 | リモートごとにブランチを隠す | 利用者 | リポジトリの設定のリモート | `log --glob=refs/remotes/<表示するリモート>` | なし |
-| FR-RM-08 | 認証が必要なときにユーザー名・パスワードを入力する | 利用者 | Git が求めたとき | `GIT_ASKPASS` | なし |
+| FR-RM-08 | 認証が必要なときにユーザー名・パスワードを入力する | 利用者 | Git が求めたとき | credential.helper（Git Credential Manager） | なし |
 
 ## 5. 機能要求：設定と連携
 
