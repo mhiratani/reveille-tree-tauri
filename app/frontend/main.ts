@@ -137,6 +137,13 @@ const isSsh = (path: string) => path.startsWith('ssh://');
 function addRepo() {
 	openAddRepoDialog({
 		addLocal,
+		addedLocal: info => {
+			if (!repoEntry(info.root)) saved.repos.push({ path: info.root });
+			save();
+			openRepo(info.root);
+		},
+		// 開いているリポジトリがこの PC にあれば、その隣に置く
+		cloneParent: () => repo && !isSsh(repo.root) ? repo.root.replace(/[\\/][^\\/]+$/, '') : '',
 		addedSsh: (host, info) => {
 			saved.hosts = [...saved.hosts.filter(x => x.id !== host.id), host];
 			if (!repoEntry(info.root)) saved.repos.push({ path: info.root });

@@ -58,6 +58,7 @@ pub fn run() {
             commands::restore_file,
             commands::fetch,
             commands::add_remote,
+            commands::clone_repo,
             commands::edit_remote,
             commands::remove_remote,
             commands::prune_remote,

@@ -478,6 +478,20 @@ pub fn fetch(git: &dyn GitRunner, repo: &Path, remote: Option<&str>, prune: bool
     net_op(git, repo, &args)
 }
 
+/// URL のリポジトリを `dest` にクローンする(FR-RP-09)。`dest` は無いか空のフォルダに限る
+pub fn clone_repo(git: &dyn GitRunner, url: &str, dest: &Path) -> Result<(), GitError> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with('-') {
+        return Err(GitError::InvalidInput { detail: "クローンする URL が正しくありません".to_string() });
+    }
+    if dest.exists() && std::fs::read_dir(dest).map(|mut d| d.next().is_some()).unwrap_or(true) {
+        return Err(GitError::InvalidInput { detail: format!("{} は空のフォルダではありません", dest.display()) });
+    }
+    let parent = dest.parent().filter(|p| p.is_dir()).ok_or_else(|| GitError::InvalidInput { detail: "保存先のフォルダがありません".to_string() })?;
+    let dest = dest.to_string_lossy();
+    net_op(git, parent, &["clone", "-q", "--", url, &dest])
+}
+
 /// リモートを追加する。`push_url` があればプッシュ用の URL を別にする(FR-RM-03)
 pub fn add_remote(git: &dyn GitRunner, repo: &Path, name: &str, fetch_url: &str, push_url: Option<&str>, fetch_now: bool) -> Result<(), GitError> {
     op(git, repo, &["remote", "add", name, fetch_url])?;

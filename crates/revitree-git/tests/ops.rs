@@ -258,3 +258,17 @@ fn アーカイブを書き出す() {
     archive(&g(), d, "main", ArchiveFormat::Zip, &file).unwrap();
     assert!(std::fs::metadata(&file).unwrap().len() > 0);
 }
+
+#[test]
+fn クローンして開き_空でないフォルダには入れない() {
+    let src = new_repo();
+    let hash = commit(src.path(), "a.txt", "最初");
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("写し");
+    clone_repo(&g(), &src.path().to_string_lossy(), &dest).unwrap();
+    assert_eq!(git(&dest, &["rev-parse", "HEAD"]), hash);
+    assert!(open_repo(&g(), &dest).is_ok());
+    // 2回目は空でないフォルダなので断る
+    assert!(matches!(clone_repo(&g(), &src.path().to_string_lossy(), &dest), Err(GitError::InvalidInput { .. })));
+    assert!(matches!(clone_repo(&g(), "--upload-pack=x", &out.path().join("別")), Err(GitError::InvalidInput { .. })));
+}

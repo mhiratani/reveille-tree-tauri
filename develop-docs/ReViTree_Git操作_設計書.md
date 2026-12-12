@@ -181,6 +181,7 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | 関数 | 主な引数 | Git コマンド | FR |
 | --- | --- | --- | --- |
 | `open_diff_tool` | `from`, `to`, `path`, `oldPath`（意味は `file_diff` と同じ。未追跡のファイルは扱わない） | `difftool --no-prompt --gui`。ツールを閉じるまで戻らない。設定が無いと Git が端末で動くツールを選ぶことがあるので、そのときは起動せずに `DiffToolNotConfigured` を返す | FR-DT-15 |
+| `clone_repo` | `url`, `dest`（無いか空のフォルダ。`-` で始まる URL は断る） | `clone -q -- <url> <dest>`。この PC にだけ行う | FR-RP-09 |
 | `create_branch` | `name`, `at`, `checkout`, `force` | `branch [-f]`、`checkout` | FR-BR-01 |
 | `checkout` | `target`（ブランチ・コミット） | `checkout <target> --` | FR-BR-02、FR-CM-01 |
 | `checkout_remote_branch` | `remoteBranch`, `localName` | `checkout -b <local> <remote>/<branch>` | FR-BR-03 |

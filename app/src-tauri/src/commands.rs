@@ -71,6 +71,19 @@ pub fn open_repo(s: State<Git>, path: String) -> Result<RepoInfo, GitError> {
     Ok(info)
 }
 
+/// URL のリポジトリを `parent` の下の `name` のフォルダにクローンして開く(FR-RP-09)。クローンはこの PC にだけ行う
+#[tauri::command(async)]
+pub fn clone_repo(s: State<Git>, url: String, parent: String, name: String) -> Result<RepoInfo, GitError> {
+    let name = name.trim();
+    if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) {
+        return Err(GitError::InvalidInput { detail: "フォルダ名が正しくありません".to_string() });
+    }
+    let dest = Path::new(&parent).join(name);
+    let g = s.local()?;
+    revitree_git::clone_repo(g, &url, &dest)?;
+    revitree_git::open_repo(g, &dest)
+}
+
 /// 保存してある SSH の接続先を登録する。起動したとき、リポジトリを開く前に呼ぶ
 #[tauri::command]
 pub fn set_ssh_hosts(s: State<Git>, hosts: Vec<SshHost>) {
