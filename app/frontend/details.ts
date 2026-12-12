@@ -46,6 +46,8 @@ detailsEl.append(infoEl, filesEl, sideEl, resizer);
 
 let host: DetailsHost;
 let token = 0;
+/** いま詳細に出している(または読み込んでいる)ものの印 */
+let shownKey = '';
 let view: 'tree' | 'list' = localStorage.getItem('revitree.fileView') === 'tree' ? 'tree' : 'list';
 let current: { list: FileChange[]; base: DiffBase } | null = null;
 
@@ -109,6 +111,7 @@ new ResizeObserver(() => {
 
 export function closeDetails() {
 	token++;
+	shownKey = '';
 	current = null;
 	detailsEl.remove();
 }
@@ -117,12 +120,17 @@ export async function showDetails(sel: Selection) {
 	const repo = host.repo();
 	if (!repo) return;
 	const my = ++token;
-	// 前の内容を残したまま待つとちらつくので、少し待っても終わらなければ読み込み中を出す
-	const timer = setTimeout(() => {
-		if (my !== token) return;
+	const showLoading = () => {
 		infoEl.replaceChildren(loadingEl());
 		filesEl.replaceChildren();
-	}, 120);
+	};
+	// 別の行を開くときは、前の行の内容が一瞬見えないよう、すぐに読み込み中にする。
+	// 同じ行の読み直し(フォルダの変化など)は今の内容を残し、時間がかかったときだけ読み込み中にする
+	const key = JSON.stringify(sel);
+	const same = key === shownKey;
+	shownKey = key;
+	if (!same) showLoading();
+	const timer = same ? setTimeout(() => { if (my === token) showLoading(); }, 300) : 0;
 	try {
 		switch (sel.kind) {
 			case 'commit':
