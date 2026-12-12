@@ -1,0 +1,20 @@
+[package]
+name = "revitree-app"
+version = "0.1.0"
+description = "ReViTree"
+edition = "2021"
+publish = false
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2.8.0"
+
+[dependencies]
+notify = "9.0.0"
+revitree-git = { path = "../../crates/revitree-git" }
+serde = { version = "1.0.230", features = ["derive"] }
+tauri = "2.13.0"
+tauri-plugin-dialog = "2.9.0"

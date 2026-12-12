@@ -1,3 +1,3 @@
 [workspace]
 resolver = "2"
-members = ["crates/revitree-git"]
+members = ["crates/revitree-git", "app/src-tauri"]

@@ -1,0 +1,21 @@
+{
+  "name": "revitree",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:frontend": "node scripts/build-frontend.js",
+    "typecheck": "tsc -p frontend/tsconfig.json --noEmit",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0"
+  }
+}

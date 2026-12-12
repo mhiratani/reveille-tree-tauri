@@ -36,6 +36,7 @@ sequenceDiagram
 | `GIT_TERMINAL_PROMPT=0` を設定し、HTTPS の認証は credential.helper（Git Credential Manager）に任せる | 認証が要るとき Git が端末での入力を待ち続けて止まる |
 | SSH のリモートは、利用者が `core.sshCommand` / `GIT_SSH_COMMAND` を設定していなければ `ssh -o BatchMode=yes` で実行する | 鍵のパスフレーズなどの入力を待ち続けて止まる |
 | 最初に `git --version` を確かめ、2.40 より古ければ `UnsupportedGitVersion` を返す | 古い Git にないオプションを使った操作ごとに、分かりにくいエラーになる |
+| `GIT_OPTIONAL_LOCKS=0` を設定する | `status` がインデックスを書き換え、それをフォルダの監視が拾って再読み込みが繰り返される |
 | パスやブランチ名は引数として渡し、シェルを通さない | 空白や記号を含む名前で別のコマンドとして解釈される |
 | ファイルのパスは `--` のあとに置く | ブランチと同じ名前のファイルを参照として解釈される |
 
@@ -190,6 +191,8 @@ sequenceDiagram
 | event | 内容 | FR |
 | --- | --- | --- |
 | `repo-changed` | ローカルのリポジトリのフォルダ（`.git` を含む）が変わった。画面は再読み込みする | FR-HS-15 |
+
+画面は `watch_repo(path)` で監視するリポジトリを指定する。監視は1つだけで、別のリポジトリを指定すると置き換わる。変化が 300 ミリ秒続かなくなってから1回だけ知らせ、payload は指定したパスにする。`.git/objects`・`.git/logs`・`.lock` の変化は履歴の表示に関係しないので知らせない。
 
 ## 6. 検証項目
 

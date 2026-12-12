@@ -71,6 +71,8 @@ impl LocalGit {
             .current_dir(cwd)
             // 認証は Git Credential Manager に任せ、端末での入力は待たない
             .env("GIT_TERMINAL_PROMPT", "0")
+            // status がインデックスを書き換えないようにする。書き換えるとフォルダの監視が拾い、再読み込みが繰り返される
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
