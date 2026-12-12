@@ -12,7 +12,7 @@ import type { SshHost } from '../../bindings/SshHost';
 import type { Row } from '../../bindings/Row';
 import { ICON_FOLDER, ICON_SERVER, openAddRepoDialog } from './addRepoDialog';
 import { showMenu } from './menu';
-import { branchMenu, checkoutByLabel, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
+import { branchMenu, checkoutByLabel, commitMenu, pushDialog, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
 import { applyColumns, COLUMN_IDS, type ColumnId, graphColor, isShortcut, loadSettings, repoSettings, saveSetting, setting, toggleTheme } from './settings';
@@ -240,6 +240,7 @@ function renderTopbar() {
 	const hasRemotes = !!refs && refs.remotes.length > 0;
 	$('remoteToggle').hidden = !hasRemotes;
 	$('fetchBtn').hidden = !hasRemotes;
+	$('pushBtn').hidden = !hasRemotes;
 	$('refreshBtn').hidden = !repo;
 	$('findBtn').hidden = !repo;
 	$('terminalBtn').hidden = !repo;
@@ -768,6 +769,31 @@ function closeRepo() {
 	hasMore = false;
 }
 
+/** 現在のブランチを上流ブランチへプッシュする。上流ブランチが無いか名前が違えば、プッシュ先を選ぶダイアログを出す */
+async function pushCurrent() {
+	if (!repo || !refs) return;
+	const btn = $<HTMLButtonElement>('pushBtn');
+	if (btn.classList.contains('working')) return;
+	if (refs.head.kind !== 'branch') { toast('ブランチをチェックアウトしていないので、プッシュできません', true); return; }
+	const name = refs.head.name;
+	const upstream = refs.branches.find(b => b.name === name)?.upstream;
+	const remote = upstream ? refs.remotes.map(r => r.name).find(r => upstream === `${r}/${name}`) : undefined;
+	if (!remote) { pushDialog(name); return; }
+	const root = repo.root;
+	btn.classList.add('working');
+	btn.querySelector('.label')!.textContent = 'プッシュ中…';
+	try {
+		await invoke('push_branch', { repo: root, args: { name, remotes: [remote], setUpstream: false, force: 'none' } });
+		toast(`${name} を ${remote} にプッシュしました`);
+	} catch (e) {
+		toast(errorText(e), true);
+	} finally {
+		btn.classList.remove('working');
+		btn.querySelector('.label')!.textContent = '現在のブランチをプッシュ';
+	}
+	if (repo?.root === root) await loadHistory(false);
+}
+
 async function fetchAll() {
 	if (!repo) return;
 	const btn = $<HTMLButtonElement>('fetchBtn');
@@ -793,6 +819,7 @@ $('emptyAddBtn').addEventListener('click', addRepo);
 $('sidebarToggle').addEventListener('click', () => setSidebar(!saved.sidebar));
 $('refreshBtn').addEventListener('click', () => loadHistory(false));
 $('fetchBtn').addEventListener('click', fetchAll);
+$('pushBtn').addEventListener('click', pushCurrent);
 // 一番下までスクロールしたら続きを読み込む(FR-HS-07)
 $('history').addEventListener('scroll', loadMoreIfNeeded);
 $('remoteToggle').addEventListener('click', () => {

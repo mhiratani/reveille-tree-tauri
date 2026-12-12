@@ -215,6 +215,21 @@ export function checkoutByLabel(kind: 'branch' | 'remote' | 'tag', name: string,
 	}
 }
 
+/** ブランチのプッシュ先と指定を選んでプッシュする(FR-BR-08) */
+export function pushDialog(name: string) {
+	const upstream = host.refs()?.branches.find(b => b.name === name)?.upstream ?? null;
+	formDialog({
+		title: 'プッシュ', message: `${name} をリモートにプッシュします。`,
+		fields: [
+			{ kind: 'checks', key: 'remotes', label: 'プッシュ先', options: remoteOptions(), value: [upstream?.split('/')[0] ?? remotes()[0]] },
+			{ kind: 'check', key: 'setUpstream', label: '上流ブランチとして設定する', value: !upstream },
+			{ kind: 'select', key: 'force', label: '強制プッシュ', options: [['none', 'しない'], ['withLease', 'リモートが変わっていなければ強制する(--force-with-lease)'], ['force', '強制する(--force)']], value: 'none' },
+		],
+		okLabel: 'プッシュする',
+		run: v => git('push_branch', { args: { name, remotes: v.remotes, setUpstream: v.setUpstream, force: v.force } }, `${name} をプッシュしました`),
+	});
+}
+
 export function branchMenu(ev: MouseEvent, name: string) {
 	const isCurrent = current() === name;
 	const upstream = host.refs()?.branches.find(b => b.name === name)?.upstream ?? null;
@@ -236,16 +251,7 @@ export function branchMenu(ev: MouseEvent, name: string) {
 		'separator',
 		{ label: '現在のブランチにマージ…', disabled: isCurrent, run: () => mergeDialog(name, name) },
 		{ label: '現在のブランチをここにリベース…', disabled: isCurrent, run: () => rebaseDialog(name, name) },
-		{ label: 'プッシュ…', disabled: !remotes().length, run: () => formDialog({
-			title: 'プッシュ', message: `${name} をリモートにプッシュします。`,
-			fields: [
-				{ kind: 'checks', key: 'remotes', label: 'プッシュ先', options: remoteOptions(), value: [upstream?.split('/')[0] ?? remotes()[0]] },
-				{ kind: 'check', key: 'setUpstream', label: '上流ブランチとして設定する', value: !upstream },
-				{ kind: 'select', key: 'force', label: '強制プッシュ', options: [['none', 'しない'], ['withLease', 'リモートが変わっていなければ強制する(--force-with-lease)'], ['force', '強制する(--force)']], value: 'none' },
-			],
-			okLabel: 'プッシュする',
-			run: v => git('push_branch', { args: { name, remotes: v.remotes, setUpstream: v.setUpstream, force: v.force } }, `${name} をプッシュしました`),
-		}) },
+		{ label: 'プッシュ…', disabled: !remotes().length, run: () => pushDialog(name) },
 		{ label: 'アーカイブに書き出す…', disabled: remoteRepo(), run: () => archiveDialog(name, name) },
 		...pullRequestItem(upstream ? upstream.slice(upstream.indexOf('/') + 1) : name),
 		'separator',

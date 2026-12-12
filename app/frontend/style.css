@@ -71,8 +71,8 @@ select:focus { outline: none; border-color: var(--accent); }
 #remoteToggle[aria-pressed="true"] .on path { fill: rgba(var(--tint), .15); }
 #remoteToggle:hover .off { opacity: 1; }
 /* フェッチ中は矢印が上下に揺れ、読み直し中は回る。その間は押せない */
-#fetchBtn.working, #refreshBtn.working { color: var(--accent); pointer-events: none; }
-#fetchBtn.working svg { animation: drop .9s ease-in-out infinite; }
+#fetchBtn.working, #pushBtn.working, #refreshBtn.working { color: var(--accent); pointer-events: none; }
+#fetchBtn.working svg, #pushBtn.working svg { animation: drop .9s ease-in-out infinite; }
 #refreshBtn.working svg { animation: spin .9s linear infinite; }
 @keyframes drop { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(2px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
