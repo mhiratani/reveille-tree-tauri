@@ -58,7 +58,14 @@ fn ブランチの一覧は新しい順で_最後のコミットの件名を持�
     common::git(d, &["checkout", "-q", "-b", "機能/新しい"]);
     std::fs::write(d.join("b.txt"), "b").unwrap();
     common::git(d, &["add", "b.txt"]);
-    common::git(d, &["-c", "user.name=作成者", "commit", "-q", "--date=2100-01-01T00:00:00", "-m", "新しいコミット"]);
+    // 並びはコミッターの日時で決まる。同じ秒に作ると順が決まらないので、コミッターの日時も先に進める
+    let st = std::process::Command::new("git")
+        .args(["-c", "user.name=作成者", "commit", "-q", "--date=2100-01-01T00:00:00", "-m", "新しいコミット"])
+        .env("GIT_COMMITTER_DATE", "2090-01-01T00:00:00")
+        .current_dir(d)
+        .status()
+        .unwrap();
+    assert!(st.success());
     common::git(d, &["remote", "add", "origin", &remote.path().to_string_lossy()]);
     common::git(d, &["push", "-q", "origin", "main"]);
     let g = revitree_git::LocalGit::new().unwrap();
