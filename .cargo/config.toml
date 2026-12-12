@@ -1,0 +1,4 @@
+# ts-rs が cargo test で書き出す TypeScript の型の置き場所と、64 ビット整数の型
+[env]
+TS_RS_EXPORT_DIR = { value = "bindings", relative = true }
+TS_RS_LARGE_INT = "number"

@@ -41,7 +41,7 @@ sequenceDiagram
 
 ## 2. データの形
 
-画面との受け渡しは JSON で、キーは camelCase にする。日時は Unix 時刻（秒）で渡し、表示の形式は画面が決める。
+画面との受け渡しは JSON で、キーは camelCase、列挙型は `kind` で種類を表す。日時は Unix 時刻（秒）で渡し、表示の形式は画面が決める。TypeScript の型は ts-rs で Rust の型から生成し、`cargo test` のときに `bindings/` へ書き出す。64 ビット整数は `number` にする。
 
 ### 2.1 リポジトリと参照
 
@@ -212,5 +212,4 @@ sequenceDiagram
 
 | 論点 | 決めること |
 | --- | --- |
-| TypeScript の型 | Rust の型から生成する。使う道具 |
 | 文字コード | `file_at` で UTF-8 以外を読むときに使う変換の仕組み |
