@@ -348,6 +348,9 @@ function renderRows() {
 		const key = rowKey(row);
 		el.dataset.key = key;
 		if (key === selected || key === compareWith) el.classList.add('selected');
+		// 右クリックでも左クリックと同じく、その行を選んで詳細を開く。札の右クリックより先に動くよう、捕捉の段階で選ぶ。
+		// メニューはスクロールで閉じるので、詳細を見せるためのスクロールはしない
+		el.addEventListener('contextmenu', () => { if (key !== selected && key !== compareWith) select(key, false, false); }, true);
 		el.addEventListener('contextmenu', ev => {
 			if (item.kind === 'commit') commitMenu(ev, item.commit);
 			else if (item.kind === 'stash') stashMenu(ev, item.stash);
