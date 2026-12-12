@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use revitree_git::{
-    parse_ssh_repo, ssh_repo_key, AddTag, ArchiveFormat, BranchSummary, CherryPick, CommitDetails, CommitPage, ConfigScope, CreateBranch, FileChange, FileContent, FileDiff, GitError, GitRunner, LocalGit,
+    parse_ssh_repo, ssh_repo_key, AddTag, ConfigChange, DiffTool, ArchiveFormat, BranchSummary, CherryPick, CommitDetails, CommitPage, ConfigScope, CreateBranch, FileChange, FileContent, FileDiff, GitError, GitRunner, LocalGit,
     LogQuery, Merge, Pull, PushBranch, Refs, RepoInfo, ResetMode, SshGit, SshHost, Stash, TagDetails, UserConfig,
 };
 use serde::Serialize;
@@ -416,4 +416,32 @@ pub fn set_user(s: State<Git>, repo: String, scope: ConfigScope, name: String, e
 pub fn unset_user(s: State<Git>, repo: String, scope: ConfigScope) -> Result<(), GitError> {
     let (g, p) = resolve(&s, &repo)?;
     revitree_git::unset_user(g.get(), &p, scope)
+}
+
+/// Git の設定を読むリポジトリ。リポジトリを指定しないとき(グローバルの設定)は、どのリポジトリにも入っていないフォルダで実行する
+fn config_target<'a>(s: &'a Git, repo: &Option<String>) -> Result<(Runner<'a>, PathBuf), GitError> {
+    match repo {
+        Some(repo) => resolve(s, repo),
+        None => Ok((Runner::Local(s.local()?), std::env::temp_dir())),
+    }
+}
+
+/// Git の設定の一覧(FR-CF-02)。`scope` が null なら有効な値
+#[tauri::command(async)]
+pub fn read_git_config(s: State<Git>, repo: Option<String>, scope: Option<ConfigScope>) -> Result<std::collections::BTreeMap<String, String>, GitError> {
+    let (g, p) = config_target(&s, &repo)?;
+    revitree_git::read_config(g.get(), &p, scope)
+}
+
+/// Git の設定を書き換える(FR-CF-01)
+#[tauri::command(async)]
+pub fn write_git_config(s: State<Git>, repo: Option<String>, scope: ConfigScope, changes: Vec<ConfigChange>) -> Result<(), GitError> {
+    let (g, p) = config_target(&s, &repo)?;
+    revitree_git::write_config(g.get(), &p, scope, &changes)
+}
+
+/// この PC の Git が知っている差分ツール(FR-DT-15)
+#[tauri::command(async)]
+pub fn list_diff_tools(s: State<Git>) -> Result<Vec<DiffTool>, GitError> {
+    revitree_git::list_diff_tools(s.local()?, &std::env::temp_dir())
 }

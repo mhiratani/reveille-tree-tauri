@@ -7,6 +7,7 @@ import type { Refs } from '../../bindings/Refs';
 import type { Stash } from '../../bindings/Stash';
 import type { TagDetails } from '../../bindings/TagDetails';
 import { type Field, formDialog, type MenuItem, showMenu, type Values } from './menu';
+import { setting } from './settings';
 import { errorText, formatTime, h, modal, toast } from './ui';
 
 export interface ActionHost {
@@ -64,7 +65,7 @@ async function copy(text: string, what: string) {
 // ---------- 共通のダイアログ ----------
 
 const mergeFields = (): Field[] => [
-	{ kind: 'check', key: 'noFastForward', label: '早送りしない(必ずマージコミットを作る)', value: true },
+	{ kind: 'check', key: 'noFastForward', label: '早送りしない(必ずマージコミットを作る)', value: setting<boolean>('dialog.merge.noFastForward') },
 	{ kind: 'check', key: 'squash', label: 'スカッシュする(1つのコミットにまとめる)' },
 	{ kind: 'select', key: 'squashMessage', label: 'スカッシュしたときのメッセージ', options: [['default', '「Merge branch …」'], ['gitSquashMsg', '取り込んだコミットのメッセージの一覧']], value: 'default' },
 ];
@@ -95,7 +96,7 @@ function createBranchDialog(at: string, label: string) {
 		message: `${label} に新しいブランチを作ります。`,
 		fields: [
 			{ kind: 'text', key: 'name', label: 'ブランチ名', required: true },
-			{ kind: 'check', key: 'checkout', label: '作ったあとチェックアウトする', value: true },
+			{ kind: 'check', key: 'checkout', label: '作ったあとチェックアウトする', value: setting<boolean>('dialog.createBranch.checkout') },
 			{ kind: 'check', key: 'force', label: '同じ名前のブランチがあれば置き換える' },
 		],
 		okLabel: 'ブランチを作る',
@@ -161,7 +162,7 @@ export function commitMenu(ev: MouseEvent, c: Commit) {
 		{ label: 'チェックアウト(HEAD を切り離す)…', run: () => confirmRun('コミットをチェックアウト', `${label} をチェックアウトします。HEAD はブランチから切り離されます。`, 'チェックアウトする', () => git('checkout', { target: c.hash }, `${label} をチェックアウトしました`)) },
 		{ label: 'チェリーピック…', run: () => formDialog({
 			title: 'チェリーピック', message: `${label} を ${current()} に取り込みます。`,
-			fields: [...parentField(), { kind: 'check', key: 'recordOrigin', label: 'メッセージに元のコミットを書き添える(-x)' }, { kind: 'check', key: 'noCommit', label: 'コミットしない(変更を取り込むだけにする)' }],
+			fields: [...parentField(), { kind: 'check', key: 'recordOrigin', label: 'メッセージに元のコミットを書き添える(-x)', value: setting<boolean>('dialog.cherryPick.recordOrigin') }, { kind: 'check', key: 'noCommit', label: 'コミットしない(変更を取り込むだけにする)' }],
 			okLabel: 'チェリーピックする',
 			run: v => git('cherry_pick', { args: { hash: c.hash, recordOrigin: v.recordOrigin, noCommit: v.noCommit, mainline: mainline(v), sign: false } }, `${label} をチェリーピックしました`),
 		}) },
@@ -201,7 +202,7 @@ export function branchMenu(ev: MouseEvent, name: string) {
 		{ label: '削除…', danger: true, disabled: isCurrent, run: () => formDialog({
 			title: 'ブランチを削除', message: `ブランチ ${name} を削除します。`, danger: true,
 			fields: [
-				{ kind: 'check', key: 'force', label: 'マージされていなくても削除する' },
+				{ kind: 'check', key: 'force', label: 'マージされていなくても削除する', value: setting<boolean>('dialog.deleteBranch.force') },
 				...(remotes().length ? [{ kind: 'checks', key: 'alsoOnRemotes', label: 'リモートのブランチも削除する', options: remoteOptions(), value: upstream ? [upstream.split('/')[0]] : [] } as Field] : []),
 			],
 			okLabel: '削除する',
@@ -324,7 +325,7 @@ export function stashMenu(ev: MouseEvent, s: Stash) {
 export function workingMenu(ev: MouseEvent) {
 	const items: MenuItem[] = [
 		{ label: 'スタッシュする…', run: () => formDialog({ title: 'スタッシュ', message: '未コミットの変更をスタッシュに退避します。',
-			fields: [{ kind: 'text', key: 'message', label: 'メッセージ(省略できます)' }, { kind: 'check', key: 'includeUntracked', label: '未追跡のファイルも含める', value: true }],
+			fields: [{ kind: 'text', key: 'message', label: 'メッセージ(省略できます)' }, { kind: 'check', key: 'includeUntracked', label: '未追跡のファイルも含める', value: setting<boolean>('dialog.stash.includeUntracked') }],
 			okLabel: 'スタッシュする',
 			run: v => git('stash_push', { message: v.message, includeUntracked: v.includeUntracked }, 'スタッシュしました') }) },
 		'separator',

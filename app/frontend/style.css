@@ -25,7 +25,7 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { font: 13px "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); overflow: hidden; }
+body { font: 13px var(--ui-font, "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif); background: var(--bg); color: var(--fg); overflow: hidden; }
 ::selection { background: rgba(116, 100, 240, .25); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -336,3 +336,42 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .add-repo .inline { display: flex; gap: 6px; }
 .add-repo .inline input { flex: 1; min-width: 0; }
 .add-repo .buttons .primary { display: inline-flex; align-items: center; gap: 8px; }
+
+/* 設定の画面 */
+.modal.settings-dialog { width: min(780px, 94vw); height: min(720px, 88vh); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sd-head { display: flex; align-items: center; gap: 16px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.sd-head h3 { margin: 0; font-size: 15px; }
+/* 切り替えは丸いピルを並べ、選んだものを塗る */
+.sd-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(var(--tint), .09); }
+.sd-seg button { border: 0; background: transparent; padding: 5px 14px; font-size: 12.5px; color: var(--muted); }
+.sd-seg button:hover:not(:disabled) { color: var(--fg); background: rgba(var(--tint), .08); }
+.sd-seg button.active { background: var(--bg); color: var(--accent); font-weight: 700; box-shadow: 0 1px 4px rgba(var(--tint), .25); }
+.sd-seg button:disabled { opacity: .45; cursor: default; }
+.sd-seg button:active:not(:disabled) { transform: none; }
+.sd-body { flex: 1; overflow: auto; padding: 14px 20px; }
+.sd-body > .sd-seg { margin-bottom: 8px; }
+.sd-note { margin: 4px 2px 12px; font-size: 12px; color: var(--muted); }
+.sd-section { background: var(--side-bg); border: 1px solid var(--border); border-radius: 14px; padding: 4px 16px; margin-bottom: 12px; }
+.sd-section h4 { margin: 10px 0 2px; font-size: 12px; color: var(--accent); }
+.sd-row { display: flex; align-items: center; gap: 16px; padding: 9px 0; border-top: 1px solid var(--border); }
+.sd-section h4 + .sd-row, .sd-section > .sd-row:first-child { border-top: 0; }
+.sd-row.sd-focus { margin: 0 -10px; padding: 9px 10px; border-radius: 10px; background: rgba(224, 176, 48, .18); }
+.sd-label { flex: 1; min-width: 0; }
+.sd-hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.5; overflow-wrap: anywhere; }
+.sd-control { flex: none; width: min(300px, 46%); display: flex; justify-content: flex-end; }
+.sd-boolean .sd-control { width: auto; }
+.sd-number .sd-control { width: 120px; }
+.sd-control select, .sd-control input[type=text], .sd-control input[type=number] { width: 100%; font: inherit; color: var(--fg); background: var(--input-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; }
+.sd-control select:focus, .sd-control input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--tint), .18); }
+.sd-font { width: 100%; }
+.sd-font-preview { margin-top: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+label.sd-switch { position: relative; display: inline-block; width: 36px; height: 20px; cursor: pointer; }
+.sd-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.sd-switch .sd-mark { position: absolute; inset: 0; border-radius: 999px; background: var(--border); transition: background-color .15s; }
+.sd-switch .sd-mark::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .15s; }
+.sd-switch input:checked + .sd-mark { background: var(--accent); }
+.sd-switch input:checked + .sd-mark::after { transform: translateX(16px); }
+.sd-switch input:focus-visible + .sd-mark { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sd-err:not(:empty) { margin: 0 20px 8px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 10px; }
+.sd-foot { display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.sd-foot .spacer { flex: 1; }

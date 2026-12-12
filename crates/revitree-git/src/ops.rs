@@ -45,7 +45,7 @@ fn net_op(git: &dyn GitRunner, repo: &Path, args: &[&str]) -> Result<(), GitErro
 }
 
 /// 設定の値を消す。もともと無ければ(終了コード 5)何もしない
-fn unset_config(git: &dyn GitRunner, repo: &Path, scope: &str, key: &str) -> Result<(), GitError> {
+pub(crate) fn unset_config(git: &dyn GitRunner, repo: &Path, scope: &str, key: &str) -> Result<(), GitError> {
     let out = git.run(repo, &["config", scope, "--unset-all", key])?;
     if out.status.success() || out.status.code() == Some(5) {
         Ok(())
@@ -523,7 +523,7 @@ pub enum ConfigScope {
     Global,
 }
 
-fn scope_flag(scope: ConfigScope) -> &'static str {
+pub(crate) fn scope_flag(scope: ConfigScope) -> &'static str {
     match scope {
         ConfigScope::Local => "--local",
         ConfigScope::Global => "--global",

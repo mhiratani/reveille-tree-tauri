@@ -1,4 +1,5 @@
 // 選んだ行のすぐ下(次の行との間)に開く詳細(FR-DT-01〜04)。グラフの線はこの間を通り抜ける
+import { setting } from './settings';
 import { invoke } from '@tauri-apps/api/core';
 import type { ChangeKind } from '../../bindings/ChangeKind';
 import type { CommitDetails } from '../../bindings/CommitDetails';
@@ -141,7 +142,7 @@ export async function showDetails(sel: Selection) {
 			case 'commit':
 			case 'stash': {
 				const hash = sel.kind === 'commit' ? sel.hash : sel.stash.hash;
-				const d = await invoke<CommitDetails>('commit_details', { repo, hash, mailmap: false, signature: false });
+				const d = await invoke<CommitDetails>('commit_details', { repo, hash, mailmap: setting<boolean>('history.mailmap'), signature: setting<boolean>('history.signature') });
 				if (my !== token) return;
 				infoEl.replaceChildren(...commitInfo(d, sel.kind === 'stash' ? `stash@{${sel.stash.index}}` : null));
 				renderFiles(d.files, { repo, from: d.commit.parents[0] ?? null, to: d.commit.hash, label: d.commit.hash.slice(0, 8) });

@@ -1,6 +1,7 @@
 //! ReViTree のアプリ本体。画面からの呼び出しを revitree-git の関数へ渡し、リポジトリの変化を知らせる。
 
 mod commands;
+mod settings;
 mod terminal;
 mod watch;
 
@@ -64,6 +65,15 @@ pub fn run() {
             commands::unset_user,
             watch::watch_repo,
             terminal::open_terminal,
+            commands::read_git_config,
+            commands::write_git_config,
+            commands::list_diff_tools,
+            settings::read_settings,
+            settings::write_settings,
+            settings::open_settings_file,
+            settings::export_settings,
+            settings::import_settings,
+            settings::list_fonts,
         ])
         .run(tauri::generate_context!())
         .expect("ReViTree を起動できない");

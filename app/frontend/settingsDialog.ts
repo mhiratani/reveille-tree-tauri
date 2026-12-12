@@ -1,0 +1,314 @@
+// 設定の画面。「Git の設定」と「アプリの設定」をタブで切り替える。
+// Git の設定は全体(--global)とこのリポジトリ(--local)を切り替えて、Git の設定ファイルに書く。アプリの設定は settings.json に書く
+import { invoke } from '@tauri-apps/api/core';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import type { ConfigChange } from '../../bindings/ConfigChange';
+import type { ConfigScope } from '../../bindings/ConfigScope';
+import type { DiffTool } from '../../bindings/DiffTool';
+import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, replaceSettings, saveSettings, type SettingValue } from './settings';
+import { errorText, h, modal, toast } from './ui';
+
+type GitKind = 'text' | 'bool' | 'select' | 'difftool';
+interface GitItem { key: string; label: string; hint?: string; kind: GitKind; options?: [string, string][]; placeholder?: string; globalOnly?: boolean }
+
+/** Git の設定の項目。キーは Git の設定の名前(大文字と小文字は区別されない) */
+const GIT_SETTINGS: { title: string; items: GitItem[] }[] = [
+	{ title: 'ユーザー', items: [
+		{ key: 'user.name', label: 'ユーザー名', hint: 'コミットの作成者として記録される名前', kind: 'text', placeholder: '例: 山田 太郎' },
+		{ key: 'user.email', label: 'メールアドレス', kind: 'text', placeholder: '例: taro@example.com' },
+	] },
+	{ title: '差分エディタ', items: [
+		{ key: 'diff.guitool', label: '差分エディタ', hint: '差分のダイアログの外向きの矢印で開くツール(diff.guitool)', kind: 'difftool' },
+	] },
+	{ title: 'フェッチとプッシュ', items: [
+		{ key: 'fetch.prune', label: 'フェッチのとき、リモートに無いブランチを消す', hint: 'fetch.prune', kind: 'bool' },
+		{ key: 'fetch.pruneTags', label: 'フェッチのとき、リモートに無いタグも消す', hint: 'fetch.pruneTags', kind: 'bool' },
+		{ key: 'push.autoSetupRemote', label: '上流の無いブランチをプッシュしたら、上流として設定する', hint: 'push.autoSetupRemote', kind: 'bool' },
+	] },
+	{ title: '署名', items: [
+		{ key: 'commit.gpgSign', label: 'コミットに署名する', hint: 'マージ・リベース・チェリーピックで作るコミットにも署名する(commit.gpgSign)', kind: 'bool' },
+		{ key: 'tag.gpgSign', label: '注釈付きタグに署名する', hint: 'tag.gpgSign', kind: 'bool' },
+		{ key: 'gpg.format', label: '署名の形式', hint: 'gpg.format', kind: 'select', options: [['openpgp', 'OpenPGP(GnuPG)'], ['ssh', 'SSH の鍵'], ['x509', 'X.509']] },
+		{ key: 'user.signingKey', label: '署名に使う鍵', hint: 'user.signingKey。SSH の形式なら公開鍵のファイルのパス', kind: 'text' },
+	] },
+	{ title: '改行と既定のブランチ', items: [
+		{ key: 'core.autocrlf', label: '改行コードの変換', hint: 'core.autocrlf', kind: 'select', options: [['true', 'チェックアウトで CRLF、コミットで LF にする(true)'], ['input', 'コミットで LF にするだけ(input)'], ['false', '変換しない(false)']] },
+		{ key: 'init.defaultBranch', label: '新しいリポジトリの最初のブランチ名', hint: 'init.defaultBranch', kind: 'text', placeholder: '例: main', globalOnly: true },
+	] },
+];
+
+type Scope = ConfigScope;
+type ConfigMap = Record<string, string>;
+
+export interface SettingsTarget {
+	/** 開いているリポジトリのキーと表示名。無ければ Git の設定は全体だけ */
+	repo: string | null;
+	repoName: string;
+	/** 最初に開く場所 */
+	focus?: 'diffTool';
+	/** 保存したあと(表示を作り直す) */
+	saved(): void;
+}
+
+export async function openSettingsDialog(t: SettingsTarget) {
+	const box = h('div', 'modal settings-dialog');
+	const close = modal(box);
+
+	// ---------- 読み込み ----------
+	const stored: Record<Scope, ConfigMap> = { global: {}, local: {} };
+	let effective: ConfigMap = {};
+	let tools: DiffTool[] = [];
+	const loadGit = async () => {
+		const [g, l, e] = await Promise.all([
+			invoke<ConfigMap>('read_git_config', { repo: null, scope: 'global' }),
+			t.repo ? invoke<ConfigMap>('read_git_config', { repo: t.repo, scope: 'local' }) : Promise.resolve({}),
+			invoke<ConfigMap>('read_git_config', { repo: t.repo, scope: null }),
+		]);
+		stored.global = g;
+		stored.local = l;
+		effective = e;
+	};
+	try {
+		await Promise.all([loadGit(), invoke<DiffTool[]>('list_diff_tools').then(x => { tools = x; }).catch(() => { })]);
+	} catch (e) {
+		toast(errorText(e), true);
+		close();
+		return;
+	}
+
+	/** 編集中の値。Git の設定は範囲ごとに、空文字は「設定しない(消す)」 */
+	const gitEdits: Record<Scope, Map<string, string>> = { global: new Map(), local: new Map() };
+	const app: Record<string, SettingValue> = allSettings();
+	const lower = (k: string) => k.toLowerCase();
+	const gitValue = (scope: Scope, key: string) => gitEdits[scope].get(key) ?? stored[scope][lower(key)] ?? '';
+
+	let mainTab: 'git' | 'app' = 'git';
+	let scope: Scope = t.focus || !t.repo ? 'global' : 'local';
+	let appTab = APP_SETTINGS[0].id;
+
+	// ---------- 部品 ----------
+	const row = (label: string, hint: string | undefined, control: HTMLElement, cls = '') => {
+		const l = h('div', 'sd-label');
+		l.append(h('div', '', label));
+		if (hint) l.append(h('div', 'sd-hint', hint));
+		const c = h('div', 'sd-control');
+		c.append(control);
+		const r = h('div', 'sd-row' + (cls ? ' ' + cls : ''));
+		r.append(l, c);
+		return r;
+	};
+	const select = (value: string, options: [string, string][], onChange: (v: string) => void) => {
+		const s = h('select');
+		const items = options.slice();
+		// 選択肢に無い値(手で書いた値など)も、選んだままにする
+		if (!items.some(([v]) => v === value)) items.splice(1, 0, [value, value]);
+		for (const [v, l] of items) s.append(new Option(l, v));
+		s.value = value;
+		s.addEventListener('change', () => onChange(s.value));
+		return s;
+	};
+	const toggle = (checked: boolean, onChange: (v: boolean) => void) => {
+		const label = h('label', 'sd-switch');
+		const input = h('input');
+		input.type = 'checkbox';
+		input.checked = checked;
+		input.addEventListener('change', () => onChange(input.checked));
+		label.append(input, h('span', 'sd-mark'));
+		return label;
+	};
+	const segmented = <T extends string>(items: [T, string, boolean?][], value: T, onChange: (v: T) => void, cls: string) => {
+		const wrap = h('div', 'sd-seg ' + cls);
+		wrap.setAttribute('role', 'tablist');
+		for (const [v, label, disabled] of items) {
+			const b = h('button', v === value ? 'active' : '', label);
+			b.type = 'button';
+			b.setAttribute('role', 'tab');
+			b.setAttribute('aria-selected', String(v === value));
+			b.disabled = !!disabled;
+			b.addEventListener('click', () => onChange(v));
+			wrap.append(b);
+		}
+		return wrap;
+	};
+
+	// ---------- Git の設定 ----------
+	const gitControl = (item: GitItem): HTMLElement => {
+		const value = gitValue(scope, item.key);
+		const set = (v: string) => gitEdits[scope].set(item.key, v);
+		const unset = '設定しない';
+		switch (item.kind) {
+			case 'text': {
+				const input = h('input');
+				input.type = 'text';
+				input.spellcheck = false;
+				input.value = value;
+				input.placeholder = item.placeholder ?? '';
+				input.addEventListener('input', () => set(input.value.trim()));
+				return input;
+			}
+			case 'bool':
+				return select(value, [['', unset], ['true', 'する'], ['false', 'しない']], set);
+			case 'select':
+				return select(value, [['', unset], ...item.options!], set);
+			case 'difftool': {
+				const ok = tools.filter(x => x.available).map(x => [x.name, `${x.name}  ${x.description}`] as [string, string]);
+				const ng = tools.filter(x => !x.available).map(x => [x.name, `${x.name}(この PC に見つからない)`] as [string, string]);
+				return select(value, [['', unset], ...ok, ...ng], set);
+			}
+		}
+	};
+	const renderGit = (pane: HTMLElement) => {
+		const scopes = segmented<Scope>([['global', '全体(この PC のユーザー)'], ['local', t.repo ? `このリポジトリ(${t.repoName})` : 'このリポジトリ(開いていません)', !t.repo]], scope, v => { scope = v; render(); }, 'sd-scope');
+		pane.append(scopes, h('p', 'sd-note', scope === 'global'
+			? 'すべてのリポジトリに効く設定です。ユーザーのフォルダの .gitconfig に保存します。'
+			: 'このリポジトリだけに効く設定です。リポジトリの .git/config に保存し、全体の設定より優先されます。'));
+		for (const section of GIT_SETTINGS) {
+			const items = section.items.filter(i => !(i.globalOnly && scope === 'local'));
+			if (!items.length) continue;
+			const card = h('section', 'sd-section');
+			card.append(h('h4', '', section.title));
+			for (const item of items) {
+				const now = effective[lower(item.key)];
+				const hint = [item.hint, `いま有効な値: ${now === undefined ? '(Git の既定)' : now || '(空)'}`].filter(Boolean).join(' / ');
+				const r = row(item.label, hint, gitControl(item), item.key === 'diff.guitool' ? 'sd-difftool' : '');
+				card.append(r);
+			}
+			pane.append(card);
+		}
+	};
+
+	// ---------- アプリの設定 ----------
+	let fonts: { name: string; label: string; mono: boolean }[] | null = null;
+	const fontControl = (item: AppItem & { type: 'font' }) => {
+		const fallback = item.mono ? DEFAULT_MONO_FONT : DEFAULT_UI_FONT;
+		const wrap = h('div', 'sd-font');
+		const preview = h('div', 'sd-font-preview', item.mono ? '4884bb52  main -> origin/main  0O 1lI' : 'ReViTree でコミットの履歴を見る 0123');
+		const build = () => {
+			const v = String(app[item.key]);
+			const options: [string, string][] = [['', item.mono ? '既定(Consolas)' : '既定(Segoe UI / Yu Gothic UI)'],
+				...(fonts ?? []).filter(f => !item.mono || f.mono).map(f => [f.name, f.label === f.name ? f.name : `${f.label}(${f.name})`] as [string, string])];
+			const s = select(v, options, nv => { app[item.key] = nv; preview.style.fontFamily = fontFamily(nv, fallback); });
+			preview.style.fontFamily = fontFamily(v, fallback);
+			wrap.replaceChildren(s, preview);
+		};
+		build();
+		if (!fonts) {
+			invoke<typeof fonts>('list_fonts').then(list => { fonts = list ?? []; if (wrap.isConnected) build(); }).catch(() => { fonts = []; });
+		}
+		return wrap;
+	};
+	const appControl = (item: AppItem): HTMLElement => {
+		switch (item.type) {
+			case 'boolean': return toggle(app[item.key] === true, v => { app[item.key] = v; });
+			case 'select': return select(String(app[item.key]), item.options, v => { app[item.key] = v; });
+			case 'number': {
+				const input = h('input');
+				input.type = 'number';
+				input.min = String(item.min);
+				input.max = String(item.max);
+				input.step = '1';
+				input.value = String(app[item.key]);
+				input.addEventListener('change', () => {
+					const n = Math.floor(Number(input.value));
+					// 数でない・範囲の外の値は、入力前の値に戻す
+					if (!Number.isFinite(n) || n < item.min || n > item.max) input.value = String(app[item.key]);
+					else app[item.key] = n;
+				});
+				return input;
+			}
+			case 'font': return fontControl(item);
+		}
+	};
+	const renderApp = (pane: HTMLElement) => {
+		pane.append(segmented(APP_SETTINGS.map(s => [s.id, s.title] as [string, string]), appTab, v => { appTab = v; render(); }, 'sd-subtabs'));
+		const section = APP_SETTINGS.find(s => s.id === appTab)!;
+		const card = h('section', 'sd-section');
+		for (const item of section.items) card.append(row(item.label, item.hint, appControl(item), 'sd-' + item.type));
+		pane.append(card);
+	};
+
+	// ---------- 枠 ----------
+	const body = h('div', 'sd-body');
+	const err = h('div', 'err sd-err');
+	const head = h('header', 'sd-head');
+	const foot = h('footer', 'sd-foot');
+	const render = () => {
+		head.replaceChildren(h('h3', '', '設定'), segmented<'git' | 'app'>([['git', 'Git の設定'], ['app', 'アプリの設定']], mainTab, v => { mainTab = v; render(); }, 'sd-main'));
+		const keepScroll = body.scrollTop;
+		body.replaceChildren();
+		if (mainTab === 'git') renderGit(body); else renderApp(body);
+		body.scrollTop = keepScroll;
+		const button = (label: string, title: string, run: () => void) => {
+			const b = h('button', '', label);
+			b.type = 'button';
+			b.title = title;
+			b.addEventListener('click', run);
+			return b;
+		};
+		const left: HTMLElement[] = mainTab === 'app' ? [
+			button('すべて既定に戻す', 'アプリの設定をすべて既定の値にする(保存するまで反映しない)', () => { Object.assign(app, defaults()); render(); }),
+			button('書き出す', '保存してあるアプリの設定を JSON ファイルに書き出す', exportSettings),
+			button('読み込む', 'JSON ファイルの内容でアプリの設定を置き換える', importSettings),
+			button('ファイルを開く', 'アプリの設定のファイル(settings.json)を既定のエディタで開く', () => { invoke('open_settings_file').catch(e => toast(String(e), true)); }),
+		] : [];
+		const cancel = button('キャンセル', '', close);
+		const ok = h('button', 'primary', '保存');
+		ok.addEventListener('click', () => saveAll(ok));
+		foot.replaceChildren(...left, h('span', 'spacer'), cancel, ok);
+	};
+
+	const exportSettings = async () => {
+		const path = await save({ title: 'アプリの設定の書き出し先', defaultPath: 'revitree-settings.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+		if (!path) return;
+		try {
+			await invoke('export_settings', { path });
+			toast(`${path} に書き出しました`);
+		} catch (e) {
+			err.textContent = String(e);
+		}
+	};
+	const importSettings = async () => {
+		const path = await open({ title: '読み込むアプリの設定', filters: [{ name: 'JSON', extensions: ['json'] }] });
+		if (typeof path !== 'string') return;
+		try {
+			replaceSettings(await invoke<Record<string, unknown>>('import_settings', { path }));
+			Object.assign(app, allSettings());
+			render();
+			t.saved();
+			toast('アプリの設定を読み込みました');
+		} catch (e) {
+			err.textContent = String(e);
+		}
+	};
+
+	const saveAll = async (ok: HTMLButtonElement) => {
+		ok.disabled = true;
+		err.textContent = '';
+		try {
+			for (const sc of ['global', 'local'] as Scope[]) {
+				const changes: ConfigChange[] = [];
+				for (const [key, v] of gitEdits[sc]) {
+					if (v === (stored[sc][lower(key)] ?? '')) continue;
+					changes.push({ key, value: v === '' ? null : v });
+				}
+				if (changes.length) await invoke('write_git_config', { repo: sc === 'local' ? t.repo : null, scope: sc, changes });
+			}
+			await saveSettings(app);
+			close();
+			t.saved();
+			toast('設定を保存しました');
+		} catch (e) {
+			ok.disabled = false;
+			err.textContent = errorText(e);
+		}
+	};
+
+	box.append(head, body, err, foot);
+	render();
+	if (t.focus === 'diffTool') {
+		const target = body.querySelector<HTMLElement>('.sd-difftool');
+		target?.classList.add('sd-focus');
+		target?.scrollIntoView({ block: 'center' });
+		target?.querySelector('select')?.focus();
+	}
+}

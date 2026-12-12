@@ -6,6 +6,7 @@ import type { CommitPage } from '../../bindings/CommitPage';
 import type { Head } from '../../bindings/Head';
 import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
+import type { CommitOrder } from '../../bindings/CommitOrder';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { SshHost } from '../../bindings/SshHost';
 import type { Row } from '../../bindings/Row';
@@ -14,9 +15,10 @@ import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, toast } from './ui';
+import { loadSettings, setting } from './settings';
+import { openSettingsDialog } from './settingsDialog';
+import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, relativeTime, setSettingsOpener, toast } from './ui';
 
-const PAGE = 300;
 const ROW_H = 24;
 const COL_W = 16;
 /** グラフの色の並び。番号が並びの数を超えたら最初に戻る(画面 設計書 §2.1) */
@@ -152,6 +154,22 @@ function addRepo() {
 	});
 }
 
+/** 日付の列。設定の形式で出し、マウスを乗せると日付と時刻を出す */
+function showTime(sec: number): string {
+	const f = setting<string>('date.format');
+	if (f === 'relative') return relativeTime(sec);
+	return f === 'date' ? formatTime(sec).slice(0, 10) : formatTime(sec);
+}
+
+function showSettings(focus?: 'diffTool') {
+	openSettingsDialog({
+		repo: repo?.root ?? null,
+		repoName: repo ? (repoEntry(repo.root)?.name || baseName(repo.root)) : '',
+		focus,
+		saved: () => { renderRows(); loadHistory(false); },
+	});
+}
+
 async function addLocal() {
 	const dir = await open({ directory: true, title: 'リポジトリのフォルダを選ぶ' });
 	if (typeof dir !== 'string') return;
@@ -241,11 +259,11 @@ function renderRemoteToggle() {
 /** `loaded` は読み込み済みの行。続きを読むときは、その次から読む */
 function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
 	return {
-		maxCount: PAGE, skip: loaded.filter(x => x.item.kind === 'commit').length, order: 'date',
+		maxCount: setting<number>('history.pageSize'), skip: loaded.filter(x => x.item.kind === 'commit').length, order: setting<CommitOrder>('history.order'),
 		branches: branch ? [branch] : [],
 		remotes: showRemotes() ? (r?.remotes.map(x => x.name) ?? []) : [],
-		tags: true, reflog: false, firstParent: false, mailmap: false, signature: false,
-		workingChanges: true, untracked: true, stashes: true, cursor: from
+		tags: setting<boolean>('history.tags'), reflog: false, firstParent: false, mailmap: setting<boolean>('history.mailmap'), signature: setting<boolean>('history.signature'),
+		workingChanges: setting<boolean>('history.workingChanges'), untracked: setting<boolean>('history.untracked'), stashes: setting<boolean>('history.stashes'), cursor: from
 	};
 }
 
@@ -359,7 +377,8 @@ function renderRows() {
 			if (c.parents.length > 1) el.classList.add('merge');
 			desc.append(...refLabels(c.hash, color), h('span', 'subject', c.subject));
 			desc.title = c.subject;
-			date.textContent = formatTime(c.authorTime);
+			date.textContent = showTime(c.authorTime);
+			date.title = formatTime(c.authorTime);
 			author.textContent = c.authorName;
 			author.title = c.authorEmail;
 			hash.textContent = c.hash.slice(0, 8);
@@ -371,7 +390,8 @@ function renderRows() {
 		} else {
 			el.classList.add('uncommitted');
 			desc.append(refPill('stash', `stash@{${item.stash.index}}`, COLORS[row.graph.color % COLORS.length]), h('span', 'subject', item.stash.message));
-			date.textContent = formatTime(item.stash.time);
+			date.textContent = showTime(item.stash.time);
+			date.title = formatTime(item.stash.time);
 			hash.textContent = item.stash.hash.slice(0, 8);
 			hash.title = item.stash.hash;
 		}
@@ -705,10 +725,13 @@ $('terminalBtn').addEventListener('click', () => {
 	if (repo) invoke('open_terminal', { repo: repo.root }).catch(e => toast(String(e), true));
 });
 $('switchBranchBtn').addEventListener('click', showBranchDialog);
+$('settingsBtn').addEventListener('click', () => showSettings());
+setSettingsOpener(showSettings);
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }
 	if (ev.key === 'F5' || (ev.ctrlKey && ev.key.toLowerCase() === 'r')) { ev.preventDefault(); loadHistory(false); }
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'f' && !document.querySelector('.overlay')) { ev.preventDefault(); openFind(); }
+	if (ev.ctrlKey && ev.key === ',' && !document.querySelector('.overlay')) { ev.preventDefault(); showSettings(); }
 	if (document.querySelector('.overlay') || (ev.target as HTMLElement).closest('input, select, textarea')) return;
 	if (ev.key === 'Escape') unselect();
 	if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSelection(1); }
@@ -735,5 +758,8 @@ renderRemoteToggle();
 renderRepos();
 renderTopbar();
 renderRows();
-// SSH の接続先を登録してから、前回のリポジトリを開く
-invoke('set_ssh_hosts', { hosts: saved.hosts }).catch(e => toast(String(e), true)).finally(() => { if (saved.current) openRepo(saved.current); });
+// 設定を読み、SSH の接続先を登録してから、前回のリポジトリを開く
+Promise.all([
+	loadSettings().catch(e => toast(`アプリの設定を読めませんでした。既定の値で動きます: ${e}`, true)),
+	invoke('set_ssh_hosts', { hosts: saved.hosts }).catch(e => toast(String(e), true)),
+]).finally(() => { if (saved.current) openRepo(saved.current); });

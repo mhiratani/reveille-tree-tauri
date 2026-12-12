@@ -110,7 +110,7 @@ fn arg_quote(s: &str) -> String {
 }
 
 /// powershell.exe の -EncodedCommand に渡す形(UTF-16LE の Base64)にする
-fn encode_powershell(script: &str) -> String {
+pub fn encode_powershell(script: &str) -> String {
     let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
     base64(&bytes)
 }

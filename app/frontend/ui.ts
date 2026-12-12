@@ -97,13 +97,12 @@ export function iconButton(svg: string, label: string, onClick: () => void): HTM
 	return b;
 }
 
-/**
- * アプリの設定ダイアログを開く。`section` は最初に見せる項目
- * TODO: 設定ダイアログは未実装(画面 設計書 §4)。いまは案内だけを出す
- */
-export function openSettings(section: 'diffTool') {
-	const what = { diffTool: '差分エディタ' }[section];
-	toast(`${what}の設定ダイアログは準備中です。いまは Git の diff.guitool か diff.tool を設定してください。`, true);
+let settingsOpener: (focus?: 'diffTool') => void = () => { };
+export function setSettingsOpener(open: (focus?: 'diffTool') => void) { settingsOpener = open; }
+
+/** 設定の画面を開く。`focus` を指定すると、その項目を目立たせて開く */
+export function openSettings(focus?: 'diffTool') {
+	settingsOpener(focus);
 }
 
 /** 確認と入力のダイアログの共通部分。OK で `value()` の値、キャンセル・Esc で null を返す */

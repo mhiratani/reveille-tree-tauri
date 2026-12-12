@@ -151,6 +151,8 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | `file_at` | `repo`, `rev`, `path` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
 | `tag_details` | `repo`, `name` | `TagDetails`。軽量タグなら null | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |
 | `read_user` | `repo` | `UserConfig`（`local` と `global` の `name` / `email`。未設定は null） | `config --local / --global --get` | FR-CF-01、FR-CF-02 |
+| `read_config` | `repo`, `scope`（`Local` / `Global`。null なら有効な値） | キーと値の表（キーは Git が返すとおり、セクション名と変数名は小文字。同じキーは最後の値）。グローバルの設定ファイルが無ければ空 | `config [--local / --global] -z --list` | FR-CF-01、FR-CF-02 |
+| `list_diff_tools` | なし | `DiffTool`（`name`、`description`、この PC で使えるか）の一覧 | `difftool --tool-help`（字下げされた行の最初の塊が使えるツール、2つめが使えないツール） | FR-DT-15 |
 
 ### 3.1 `LogQuery`
 
@@ -210,8 +212,9 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | `remove_remote` | `name` | `remote remove` | FR-RM-05 |
 | `prune_remote` | `name` | `remote prune` | FR-RM-06 |
 | `set_user` / `unset_user` | `scope`（`Local` / `Global`）, `name`, `email` | `config` | FR-CF-01 |
+| `write_config` | `scope`, `ConfigChange`（`key` と `value`。`value` が null なら消す）の一覧 | `config --replace-all <key> <value>`、`config --unset-all <key>`（無いキーの終了コード 5 は成功とみなす）。`-` から始まるキーは断る | FR-CF-01 |
 
-署名（FR-CM-08）は、画面がアプリの設定に従って各関数の `sign` を渡し、関数は `-S`（タグは `-s`）を付ける。リモートへ接続する操作（`push`・`fetch`・`pull`・`remote prune`）は §1.1 の SSH の取り決めに従う。
+署名（FR-CM-08）は Git の設定（`commit.gpgSign`・`tag.gpgSign`）に任せ、画面は `sign` に false を渡す。`sign` が true なら関数は `-S`（タグは `-s`）を付ける。リモートへ接続する操作（`push`・`fetch`・`pull`・`remote prune`）は §1.1 の SSH の取り決めに従う。
 
 ## 5. 通知
 

@@ -1,0 +1,94 @@
+// アプリの設定(FR-AP-01〜06)。保存は JSON ファイル(NFR-03)で、既定値と違う設定だけを書く
+import { invoke } from '@tauri-apps/api/core';
+
+export type SettingValue = string | number | boolean;
+
+export type AppItem =
+	| { type: 'boolean'; key: string; label: string; hint?: string; def: boolean }
+	| { type: 'select'; key: string; label: string; hint?: string; def: string; options: [string, string][] }
+	| { type: 'number'; key: string; label: string; hint?: string; def: number; min: number; max: number }
+	| { type: 'font'; key: string; label: string; hint?: string; def: string; mono: boolean };
+
+export interface AppSection { id: string; title: string; items: AppItem[] }
+
+/** アプリの設定の項目。キーは設定のファイルにそのまま書く */
+export const APP_SETTINGS: AppSection[] = [
+	{ id: 'general', title: '一般', items: [
+		{ type: 'select', key: 'date.format', label: '日付の形式', hint: '履歴の Date の列の出し方', def: 'datetime', options: [['datetime', '日付と時刻(2026/12/12 09:30)'], ['date', '日付だけ(2026/12/12)'], ['relative', 'いまからの時間(3時間前)']] },
+		{ type: 'font', key: 'font.ui', label: '画面のフォント', hint: '空なら Segoe UI / Yu Gothic UI', def: '', mono: false },
+		{ type: 'font', key: 'font.mono', label: '等幅フォント', hint: 'ハッシュと差分に使う。空なら Consolas', def: '', mono: true },
+	] },
+	{ id: 'history', title: '履歴', items: [
+		{ type: 'select', key: 'history.order', label: 'コミットの並び順', def: 'date', options: [['date', 'コミットした日時'], ['authorDate', '作成した日時'], ['topo', '親子の順(枝ごとにまとめる)']] },
+		{ type: 'number', key: 'history.pageSize', label: '1回に読み込むコミットの数', hint: '下までスクロールすると続きを読み込む', def: 300, min: 50, max: 5000 },
+		{ type: 'boolean', key: 'history.tags', label: 'タグを表示する', def: true },
+		{ type: 'boolean', key: 'history.stashes', label: 'スタッシュを表示する', def: true },
+		{ type: 'boolean', key: 'history.workingChanges', label: '未コミットの変更を表示する', def: true },
+		{ type: 'boolean', key: 'history.untracked', label: '未追跡のファイルも未コミットの変更に含める', def: true },
+		{ type: 'boolean', key: 'history.mailmap', label: '.mailmap で作成者の名前をそろえる', def: false },
+		{ type: 'boolean', key: 'history.signature', label: 'コミットの署名の状態を調べる', hint: '署名の確かめに時間がかかることがある', def: false },
+	] },
+	{ id: 'dialogs', title: 'ダイアログの初期値', items: [
+		{ type: 'boolean', key: 'dialog.merge.noFastForward', label: 'マージで早送りしない', def: true },
+		{ type: 'boolean', key: 'dialog.cherryPick.recordOrigin', label: 'チェリーピックで元のコミットを書き添える(-x)', def: false },
+		{ type: 'boolean', key: 'dialog.createBranch.checkout', label: 'ブランチを作ったあとチェックアウトする', def: true },
+		{ type: 'boolean', key: 'dialog.stash.includeUntracked', label: 'スタッシュに未追跡のファイルも含める', def: true },
+		{ type: 'boolean', key: 'dialog.deleteBranch.force', label: 'マージされていないブランチも削除する', def: false },
+	] },
+];
+
+const ITEMS = new Map(APP_SETTINGS.flatMap(s => s.items).map(i => [i.key, i]));
+
+/** 既定値と違う設定だけを持つ(ファイルの中身と同じ) */
+let stored: Record<string, unknown> = {};
+
+export function defaults(): Record<string, SettingValue> {
+	return Object.fromEntries([...ITEMS.values()].map(i => [i.key, i.def]));
+}
+
+/** 設定の値。ファイルの値の型が違えば既定値にする */
+export function setting<T extends SettingValue>(key: string): T {
+	const item = ITEMS.get(key);
+	const v = stored[key];
+	if (!item) return v as T;
+	return (typeof v === typeof item.def ? v : item.def) as T;
+}
+
+export function allSettings(): Record<string, SettingValue> {
+	return Object.fromEntries([...ITEMS.keys()].map(k => [k, setting(k)]));
+}
+
+export async function loadSettings() {
+	stored = await invoke<Record<string, unknown>>('read_settings');
+	applySettings();
+}
+
+/** 値を保存する。既定値と同じ設定はファイルから消し、既定値が変わったときに追従させる。項目に無いキー(手で書いたもの)は残す */
+export async function saveSettings(values: Record<string, SettingValue>) {
+	const next: Record<string, unknown> = Object.fromEntries(Object.entries(stored).filter(([k]) => !ITEMS.has(k)));
+	for (const [k, v] of Object.entries(values)) if (ITEMS.has(k) && v !== ITEMS.get(k)!.def) next[k] = v;
+	await invoke('write_settings', { settings: next });
+	stored = next;
+	applySettings();
+}
+
+/** ファイルから読み込んだ設定に置き換える */
+export function replaceSettings(next: Record<string, unknown>) {
+	stored = next;
+	applySettings();
+}
+
+export const DEFAULT_UI_FONT = '"Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif';
+export const DEFAULT_MONO_FONT = 'Consolas, "Courier New", monospace';
+
+/** フォント名を先頭に置き、見つからないときのために既定のフォントを続ける。CSS を壊す記号は取り除く */
+export function fontFamily(name: string, fallback: string) {
+	const safe = name.replace(/["'\;{}<>]/g, '').trim();
+	return safe ? `"${safe}", ${fallback}` : fallback;
+}
+
+function applySettings() {
+	const root = document.documentElement.style;
+	root.setProperty('--ui-font', fontFamily(setting<string>('font.ui'), DEFAULT_UI_FONT));
+	root.setProperty('--mono', fontFamily(setting<string>('font.mono'), DEFAULT_MONO_FONT));
+}
