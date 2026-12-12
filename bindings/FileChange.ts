@@ -2,6 +2,7 @@
 import type { ChangeKind } from "./ChangeKind";
 
 /**
- * 変更されたファイル(設計書 §2.3)。`old_path` は名前が変わったときだけ
+ * 変更されたファイル(設計書 §2.3)。`old_path` は名前が変わったときだけ。
+ * `additions` / `deletions` は追加・削除した行数で、バイナリと未追跡のファイルは null
  */
-export type FileChange = { path: string, oldPath: string | null, kind: ChangeKind, };
+export type FileChange = { path: string, oldPath: string | null, kind: ChangeKind, additions: number | null, deletions: number | null, };

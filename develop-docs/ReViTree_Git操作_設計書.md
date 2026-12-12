@@ -79,7 +79,7 @@ sequenceDiagram
 
 | 型 | フィールド | 意味 |
 | --- | --- | --- |
-| `FileChange` | `path`, `oldPath`, `kind` | `oldPath` は名前が変わったときだけ |
+| `FileChange` | `path`, `oldPath`, `kind`, `additions`, `deletions` | `oldPath` は名前が変わったときだけ。`additions` / `deletions` は追加・削除した行数で、バイナリと未追跡のファイルは null |
 | `ChangeKind` | `Added` / `Modified` / `Deleted` / `Renamed` / `Copied` / `TypeChanged` / `Untracked` / `Conflicted` | 変更の種類 |
 | `FileContent` | `text`, `binary`, `encoding` | バイナリ（先頭 8000 バイトに NUL がある）なら `text` は null。`encoding` は読み取りに使った文字コード |
 | `FileDiff` | `binary`, `hunks` | 1つのファイルの差分。バイナリなら `hunks` は空 |
@@ -122,9 +122,9 @@ sequenceDiagram
 | `list_refs` | `repo` | `Refs` | `for-each-ref --format=...`、`remote -v` | FR-HS-02、FR-HS-06 |
 | `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
 | `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=...` | FR-HS-03 |
-| `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z` | FR-HS-04、FR-DT-03 |
-| `commit_details` | `repo`, `hash`, `mailmap`, `signature` | `CommitDetails`。`files` は最初の親との差 | `show -s --format=...`、`diff-tree -r -M -z --name-status` | FR-DT-01 |
-| `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]` | FR-DT-02、FR-DT-03 |
+| `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z`、行数は `diff -M --numstat -z HEAD`（HEAD が無ければ数えない） | FR-HS-04、FR-DT-03 |
+| `commit_details` | `repo`, `hash`, `mailmap`, `signature` | `CommitDetails`。`files` は最初の親との差 | `show -s --format=...`、`diff-tree -r -M -z --name-status`、行数は `--numstat` | FR-DT-01 |
+| `compare` | `repo`, `from`, `to` | `FileChange` の一覧 | `diff -M --name-status -z <from> [<to>]`、行数は `--numstat` | FR-DT-02、FR-DT-03 |
 | `file_diff` | `repo`, `from`, `to`, `path`, `oldPath`, `context` | `FileDiff` | `diff -M -U<context> <from> [<to>] -- [<oldPath>] <path>`。`from` が null なら空のツリー（`hash-object -t tree --stdin`）と、`from` と `to` が両方 null なら `diff --no-index -- /dev/null <path>` で未追跡のファイルを比べる。`to` が null なら作業ツリーと比べる | FR-DT-05、FR-DT-07 |
 | `file_at` | `repo`, `rev`, `path` | `FileContent` | `show <rev>:<path>`（`rev` が null なら作業ツリーのファイル） | FR-DT-05〜07 |
 | `tag_details` | `repo`, `name` | `TagDetails`。軽量タグなら null | `for-each-ref refs/tags/<name> --format=...` | FR-DT-11 |

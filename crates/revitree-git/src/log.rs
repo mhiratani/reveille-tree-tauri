@@ -5,7 +5,8 @@ use ts_rs::TS;
 
 use crate::graph::{layout, GraphCell, GraphState, Node};
 use crate::runner::stdout_of;
-use crate::{list_stashes, working_changes, GitError, GitRunner, Stash};
+use crate::files::status_files;
+use crate::{list_stashes, GitError, GitRunner, Stash};
 
 /// コミット(設計書 §2.2)。日時は Unix 時刻(秒)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -134,7 +135,7 @@ pub fn list_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Result<Co
         let head = git.run(repo, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
         if head.status.success() {
             let head = stdout_of(head)?.trim().to_string();
-            let count = working_changes(git, repo, q.untracked)?.len();
+            let count = status_files(git, repo, q.untracked)?.len();
             if count > 0 {
                 items.push((RowItem::WorkingChanges { file_count: count as u32 }, "*working*".into(), vec![head], true));
             }

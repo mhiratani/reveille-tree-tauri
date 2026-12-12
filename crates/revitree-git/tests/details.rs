@@ -3,6 +3,22 @@ mod common;
 use common::{commit, git, new_repo};
 use revitree_git::{commit_details, compare, file_at, read_user, tag_details, ChangeKind, FileChange, LocalGit};
 
+fn fc(path: &str, old: Option<&str>, kind: ChangeKind, additions: u32, deletions: u32) -> FileChange {
+    FileChange { path: path.into(), old_path: old.map(Into::into), kind, additions: Some(additions), deletions: Some(deletions) }
+}
+
+#[test]
+fn 未コミットの変更は_head_との行数を数え_未追跡は数えない() {
+    let dir = new_repo();
+    let d = dir.path();
+    commit(d, "a.txt", "1\n2\n");
+    std::fs::write(d.join("a.txt"), "1\n二\n3\n").unwrap();
+    std::fs::write(d.join("新規.txt"), "x\n").unwrap();
+    let files = revitree_git::working_changes(&LocalGit::new().unwrap(), d, true).unwrap();
+    assert_eq!(files[0], fc("a.txt", None, ChangeKind::Modified, 2, 1));
+    assert_eq!((files[1].kind, files[1].additions), (ChangeKind::Untracked, None));
+}
+
 #[test]
 fn 最初のコミットはすべて追加_名前の変更は元のパスつき() {
     let dir = new_repo();
@@ -16,11 +32,11 @@ fn 最初のコミットはすべて追加_名前の変更は元のパスつき(
     let first = commit_details(&g, d, &root, false, false).unwrap();
     assert_eq!(first.commit.subject, "最初");
     assert_eq!(first.body, "最初\n\n本文の1行目\n本文の2行目");
-    assert_eq!(first.files, vec![FileChange { path: "a.txt".into(), old_path: None, kind: ChangeKind::Added }]);
+    assert_eq!(first.files, vec![fc("a.txt", None, ChangeKind::Added, 4, 0)]);
     assert!(first.signer.is_none() && first.commit.signature.is_none());
 
     let second = commit_details(&g, d, &renamed, false, false).unwrap();
-    assert_eq!(second.files, vec![FileChange { path: "名前 変更.txt".into(), old_path: Some("a.txt".into()), kind: ChangeKind::Renamed }]);
+    assert_eq!(second.files, vec![fc("名前 変更.txt", Some("a.txt"), ChangeKind::Renamed, 0, 0)]);
 }
 
 #[test]
@@ -36,7 +52,7 @@ fn マージコミットは最初の親との差() {
     let merge = git(d, &["rev-parse", "HEAD"]);
     let details = commit_details(&LocalGit::new().unwrap(), d, &merge, false, false).unwrap();
     assert_eq!(details.commit.parents.len(), 2);
-    assert_eq!(details.files, vec![FileChange { path: "f.txt".into(), old_path: None, kind: ChangeKind::Added }]);
+    assert_eq!(details.files, vec![fc("f.txt", None, ChangeKind::Added, 1, 0)]);
 }
 
 #[test]
@@ -47,8 +63,8 @@ fn 二点の比較と作業ツリーとの比較() {
     let b = commit(d, "b.txt", "b");
     std::fs::write(d.join("a.txt"), "changed").unwrap();
     let g = LocalGit::new().unwrap();
-    assert_eq!(compare(&g, d, &a, Some(&b)).unwrap(), vec![FileChange { path: "b.txt".into(), old_path: None, kind: ChangeKind::Added }]);
-    assert_eq!(compare(&g, d, &b, None).unwrap(), vec![FileChange { path: "a.txt".into(), old_path: None, kind: ChangeKind::Modified }]);
+    assert_eq!(compare(&g, d, &a, Some(&b)).unwrap(), vec![fc("b.txt", None, ChangeKind::Added, 1, 0)]);
+    assert_eq!(compare(&g, d, &b, None).unwrap(), vec![fc("a.txt", None, ChangeKind::Modified, 1, 1)]);
 }
 
 #[test]

@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::files::parse_name_status;
+use crate::files::{add_stats, parse_name_status};
 use crate::log::parse_commit_fields;
 use crate::runner::stdout_of;
 use crate::{Commit, FileChange, GitError, GitRunner};
@@ -52,11 +52,12 @@ pub fn commit_details(git: &dyn GitRunner, repo: &Path, hash: &str, mailmap: boo
     let signer = if f[9].is_empty() { None } else { Some(f[9].to_string()) };
     let body = f[11].trim_end_matches(['\n', '\r']).to_string();
     // マージコミットは最初の親との差を見せる。親がなければ空の状態から作られたファイルになる
-    let diff = match commit.parents.first() {
-        Some(parent) => git.run(repo, &["diff-tree", "-r", "-M", "-z", "--name-status", parent, hash, "--"])?,
-        None => git.run(repo, &["diff-tree", "-r", "--root", "-M", "-z", "--name-status", "--no-commit-id", hash, "--"])?,
+    let revs: Vec<&str> = match commit.parents.first() {
+        Some(parent) => vec![parent, hash, "--"],
+        None => vec!["--root", "--no-commit-id", hash, "--"],
     };
-    let files = parse_name_status(&stdout_of(diff)?)?;
+    let mut files = parse_name_status(&stdout_of(git.run(repo, &[&["diff-tree", "-r", "-M", "-z", "--name-status"][..], &revs].concat())?)?)?;
+    add_stats(git, repo, &[&["diff-tree", "-r", "-M", "-z", "--numstat"][..], &revs].concat(), &mut files)?;
     Ok(CommitDetails { commit, body, signer, files })
 }
 
