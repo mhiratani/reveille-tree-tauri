@@ -7,7 +7,8 @@ export type AppItem =
 	| { type: 'boolean'; key: string; label: string; hint?: string; def: boolean }
 	| { type: 'select'; key: string; label: string; hint?: string; def: string; options: [string, string][] }
 	| { type: 'number'; key: string; label: string; hint?: string; def: number; min: number; max: number }
-	| { type: 'font'; key: string; label: string; hint?: string; def: string; mono: boolean };
+	| { type: 'font'; key: string; label: string; hint?: string; def: string; mono: boolean }
+	| { type: 'shortcut'; key: string; label: string; hint?: string; def: string };
 
 export interface AppSection { id: string; title: string; items: AppItem[] }
 
@@ -30,6 +31,12 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'boolean', key: 'columns.commit', label: 'Commit の列を表示する', def: true },
 		{ type: 'number', key: 'columns.commit.width', label: 'Commit の列の幅(px)', def: 76, min: 60, max: 600 },
 	] },
+	{ id: 'graph', title: 'グラフ', items: [
+		{ type: 'select', key: 'graph.style', label: '列が変わる線の形', def: 'rounded', options: [['rounded', '曲線'], ['angular', '直線']] },
+		{ type: 'select', key: 'graph.palette', label: '線と札の色', def: 'default', options: [['default', '標準'], ['vivid', 'はっきりした色'], ['muted', '落ち着いた色']] },
+		{ type: 'number', key: 'graph.lineWidth', label: '線の太さ(px)', def: 2, min: 1, max: 4 },
+		{ type: 'select', key: 'labels.position', label: 'ブランチ・タグの札の位置', def: 'before', options: [['before', '件名の前'], ['after', '件名の後ろ'], ['right', '右端に寄せる']] },
+	] },
 	{ id: 'history', title: '履歴', items: [
 		{ type: 'select', key: 'history.order', label: 'コミットの並び順', def: 'date', options: [['date', 'コミットした日時'], ['authorDate', '作成した日時'], ['topo', '親子の順(枝ごとにまとめる)']] },
 		{ type: 'number', key: 'history.pageSize', label: '1回に読み込むコミットの数', hint: '下までスクロールすると続きを読み込む', def: 300, min: 50, max: 5000 },
@@ -40,6 +47,12 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'boolean', key: 'history.dimUnrelated', label: '関係の薄いコミットを薄く表示する', hint: 'マージコミットと、HEAD の祖先でないコミット', def: false },
 		{ type: 'boolean', key: 'history.mailmap', label: '.mailmap で作成者の名前をそろえる', def: false },
 		{ type: 'boolean', key: 'history.signature', label: 'コミットの署名の状態を調べる', hint: '署名の確かめに時間がかかることがある', def: false },
+	] },
+	{ id: 'keys', title: 'ショートカットキー', items: [
+		{ type: 'shortcut', key: 'keys.find', label: '検索', hint: '欄をクリックしてキーを押す。Backspace で使わないにする', def: 'Ctrl+F' },
+		{ type: 'shortcut', key: 'keys.refresh', label: '再読み込み', hint: 'F5 はいつでも使える', def: 'Ctrl+R' },
+		{ type: 'shortcut', key: 'keys.head', label: 'HEAD のコミットへ移動', def: 'Ctrl+H' },
+		{ type: 'shortcut', key: 'keys.nextStash', label: '次のスタッシュへ移動', def: 'Ctrl+S' },
 	] },
 	{ id: 'dialogs', title: 'ダイアログの初期値', items: [
 		{ type: 'boolean', key: 'dialog.merge.noFastForward', label: 'マージで早送りしない', def: true },
@@ -125,6 +138,31 @@ function applySettings() {
 	const root = document.documentElement.style;
 	root.setProperty('--ui-font', fontFamily(setting<string>('font.ui'), DEFAULT_UI_FONT));
 	root.setProperty('--mono', fontFamily(setting<string>('font.mono'), DEFAULT_MONO_FONT));
+	document.documentElement.dataset.labels = setting<string>('labels.position');
+}
+
+/** グラフの線と札の色(FR-AP-03) */
+const PALETTES: Record<string, string[]> = {
+	default: ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8', '#e0b030', '#14b8a6'],
+	vivid: ['#5b45ff', '#0094ff', '#ff6a1a', '#00b050', '#ff2d55', '#a83cff', '#f2b200', '#00bfae'],
+	muted: ['#8a82c9', '#7aa6c6', '#c69b7d', '#7cab8c', '#c4808c', '#a58dc4', '#bfa763', '#6ea7a0'],
+};
+export function graphColor(n: number): string {
+	const p = PALETTES[setting<string>('graph.palette')] ?? PALETTES.default;
+	return p[n % p.length];
+}
+
+/** キーの組み合わせの名前。「Ctrl+Shift+F」の形。修飾キーだけのときは空 */
+export function keyName(ev: KeyboardEvent): string {
+	if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return '';
+	const key = ev.key === ' ' ? 'Space' : ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
+	return [ev.ctrlKey && 'Ctrl', ev.altKey && 'Alt', ev.shiftKey && 'Shift', key].filter(Boolean).join('+');
+}
+
+/** 押したキーが、設定のショートカットキー(FR-AP-05)か */
+export function isShortcut(ev: KeyboardEvent, settingKey: string): boolean {
+	const want = setting<string>(settingKey);
+	return !!want && keyName(ev) === want;
 }
 
 export type ColumnId = 'date' | 'author' | 'commit';

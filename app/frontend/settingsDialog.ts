@@ -8,7 +8,7 @@ import type { DiffTool } from '../../bindings/DiffTool';
 import type { Refs } from '../../bindings/Refs';
 import type { Remote } from '../../bindings/Remote';
 import { formDialog } from './menu';
-import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, guessService, type PrService, type RepoSettings, repoSettings, replaceSettings, saveRepoSettings, saveSettings, type SettingValue, toRepoSettings, webUrlOf } from './settings';
+import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, guessService, type PrService, type RepoSettings, repoSettings, replaceSettings, saveRepoSettings, saveSettings, type SettingValue, toRepoSettings, keyName, webUrlOf } from './settings';
 import { errorText, h, modal, toast } from './ui';
 
 type GitKind = 'text' | 'bool' | 'select' | 'difftool';
@@ -236,6 +236,24 @@ export async function openSettingsDialog(t: SettingsTarget) {
 				return input;
 			}
 			case 'font': return fontControl(item);
+			case 'shortcut': {
+				// 押したキーの組み合わせをそのまま入れる。Ctrl か Alt を含むか、F1〜F12 だけを受け付ける
+				const input = h('input', 'sd-key');
+				input.type = 'text';
+				input.readOnly = true;
+				input.value = String(app[item.key]) || '使わない';
+				input.addEventListener('keydown', ev => {
+					if (ev.key === 'Escape' || ev.key === 'Tab') return;
+					ev.preventDefault();
+					ev.stopPropagation();
+					if (ev.key === 'Backspace' || ev.key === 'Delete') { app[item.key] = ''; input.value = '使わない'; return; }
+					const name = keyName(ev);
+					if (!name || !(ev.ctrlKey || ev.altKey || /^F\d{1,2}$/.test(ev.key))) return;
+					app[item.key] = name;
+					input.value = name;
+				});
+				return input;
+			}
 		}
 	};
 	const renderApp = (pane: HTMLElement) => {

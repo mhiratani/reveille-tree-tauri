@@ -15,14 +15,13 @@ import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { applyColumns, COLUMN_IDS, type ColumnId, loadSettings, repoSettings, saveSetting, setting, toggleTheme } from './settings';
+import { applyColumns, COLUMN_IDS, type ColumnId, graphColor, isShortcut, loadSettings, repoSettings, saveSetting, setting, toggleTheme } from './settings';
 import { openSettingsDialog } from './settingsDialog';
 import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, relativeTime, setSettingsOpener, toast } from './ui';
 
 const ROW_H = 24;
 const COL_W = 16;
 /** グラフの色の並び。番号が並びの数を超えたら最初に戻る(画面 設計書 §2.1) */
-const COLORS = ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8', '#e0b030', '#14b8a6'];
 
 // ---------- 保存する状態 ----------
 
@@ -399,7 +398,7 @@ function renderRows() {
 		const item = row.item;
 		if (item.kind === 'commit') {
 			const c = item.commit;
-			const color = COLORS[row.graph.color % COLORS.length];
+			const color = graphColor(row.graph.color);
 			if (c.hash === headHash) {
 				el.classList.add('head');
 				// HEAD のコミットには、札の前に線の色の輪を付ける
@@ -412,7 +411,9 @@ function renderRows() {
 			if (c.parents.length > 1) el.classList.add('merge');
 			// 関係の薄いコミット(マージコミットと、HEAD の祖先でないコミット)を薄くする(FR-HS-19)
 			if (related && (c.parents.length > 1 || !related.has(c.hash))) el.classList.add('dim');
-			desc.append(...refLabels(c.hash, color), h('span', 'subject', c.subject));
+			const subject = h('span', 'subject', c.subject);
+			const labels = refLabels(c.hash, color);
+			if (setting<string>('labels.position') === 'before') desc.append(...labels, subject); else desc.append(subject, ...labels);
 			desc.title = c.subject;
 			const time = setting<string>('date.type') === 'commit' ? c.commitTime : c.authorTime;
 			date.textContent = showTime(time);
@@ -427,7 +428,7 @@ function renderRows() {
 			hash.textContent = '*';
 		} else {
 			el.classList.add('uncommitted');
-			desc.append(refPill('stash', `stash@{${item.stash.index}}`, COLORS[row.graph.color % COLORS.length]), h('span', 'subject', item.stash.message));
+			desc.append(refPill('stash', `stash@{${item.stash.index}}`, graphColor(row.graph.color)), h('span', 'subject', item.stash.message));
 			date.textContent = showTime(item.stash.time);
 			date.title = formatTime(item.stash.time);
 			hash.textContent = item.stash.hash.slice(0, 8);
@@ -666,7 +667,9 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 	const open = detailsEl.isConnected ? rows.findIndex(r => rowKey(r) === selected) : -1;
 	const extra = open >= 0 ? detailsEl.offsetHeight : 0;
 	const y = (i: number) => i * ROW_H + ROW_H / 2 + (open >= 0 && i > open ? extra : 0);
-	const color = (n: number) => COLORS[n % COLORS.length];
+	const color = graphColor;
+	const angular = setting<string>('graph.style') === 'angular';
+	const width = String(setting<number>('graph.lineWidth'));
 	let maxCol = 0;
 	const lines: SVGElement[] = [];
 	const dots: SVGElement[] = [];
@@ -679,9 +682,11 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 			// 列が変わる線は曲線でつなぐ
 			// 列が変わる線は最初の1行分で曲がり、あとは真下へ伸ばす(詳細を開いた行の下でも形が変わらない)
 			const bend = y1 + ROW_H;
-			p.setAttribute('d', x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}C${x1} ${y1 + ROW_H * .6} ${x2} ${bend - ROW_H * .6} ${x2} ${bend}V${y2}`);
+			p.setAttribute('d', x1 === x2 ? `M${x1} ${y1}V${y2}`
+				: angular ? `M${x1} ${y1}L${x2} ${bend}V${y2}`
+				: `M${x1} ${y1}C${x1} ${y1 + ROW_H * .6} ${x2} ${bend - ROW_H * .6} ${x2} ${bend}V${y2}`);
 			p.setAttribute('stroke', color(l.color));
-			p.setAttribute('stroke-width', '2');
+			p.setAttribute('stroke-width', width);
 			p.setAttribute('fill', 'none');
 			if (l.dashed) p.setAttribute('stroke-dasharray', '3 3');
 			lines.push(p);
@@ -697,9 +702,9 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 		c.setAttribute('fill', hollow ? 'var(--bg)' : color(g.color));
 		dots.push(c);
 	});
-	const width = Math.max(48, (maxCol + 1) * COL_W + 8);
-	document.documentElement.style.setProperty('--graph-w', `${width}px`);
-	svg.setAttribute('width', String(width));
+	const graphW = Math.max(48, (maxCol + 1) * COL_W + 8);
+	document.documentElement.style.setProperty('--graph-w', `${graphW}px`);
+	svg.setAttribute('width', String(graphW));
 	svg.setAttribute('height', String(rows.length * ROW_H + extra));
 	svg.replaceChildren(...lines, ...dots);
 }
@@ -799,13 +804,13 @@ $('themeBtn').addEventListener('click', () => { toggleTheme().catch(e => toast(S
 setSettingsOpener(showSettings);
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }
-	if (ev.key === 'F5' || (ev.ctrlKey && ev.key.toLowerCase() === 'r')) { ev.preventDefault(); loadHistory(false); }
-	if (ev.ctrlKey && ev.key.toLowerCase() === 'f' && !document.querySelector('.overlay')) { ev.preventDefault(); openFind(); }
+	if (ev.key === 'F5' || isShortcut(ev, 'keys.refresh')) { ev.preventDefault(); loadHistory(false); return; }
+	if (isShortcut(ev, 'keys.find') && !document.querySelector('.overlay')) { ev.preventDefault(); openFind(); return; }
 	if (ev.ctrlKey && ev.key === ',' && !document.querySelector('.overlay')) { ev.preventDefault(); showSettings(); }
 	if (document.querySelector('.overlay') || (ev.target as HTMLElement).closest('input, select, textarea')) return;
 	if (ev.key === 'Escape') unselect();
-	if (ev.ctrlKey && ev.key.toLowerCase() === 'h') { ev.preventDefault(); jumpToHead(); }
-	if (ev.ctrlKey && ev.key.toLowerCase() === 's') { ev.preventDefault(); jumpToNextStash(); }
+	if (isShortcut(ev, 'keys.head')) { ev.preventDefault(); jumpToHead(); return; }
+	if (isShortcut(ev, 'keys.nextStash')) { ev.preventDefault(); jumpToNextStash(); return; }
 	if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSelection(1); }
 	if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSelection(-1); }
 });

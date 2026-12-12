@@ -422,3 +422,9 @@ label.sd-switch { position: relative; display: inline-block; width: 36px; height
 .sd-link input:focus { outline: none; border-color: var(--accent); }
 .sd-link input.bad { border-color: var(--danger); }
 .sd-arrow { color: var(--muted); }
+
+/* 札を件名の後ろ・右端に置く(FR-AP-03) */
+:root[data-labels=after] .row .c-desc .ref, :root[data-labels=right] .row .c-desc .ref { margin: 0 0 0 5px; }
+:root[data-labels=right] .row .c-desc .subject { flex: 1; }
+/* ショートカットキーの欄 */
+.sd-control input.sd-key { text-align: center; font-family: var(--mono); cursor: pointer; caret-color: transparent; }
