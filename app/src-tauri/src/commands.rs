@@ -84,6 +84,16 @@ pub fn open_in_editor(app: tauri::AppHandle, repo: String, path: String) -> Resu
     app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(|e| GitError::Io { detail: e.to_string() })
 }
 
+/// リポジトリのフォルダをエクスプローラーで開く
+#[tauri::command(async)]
+pub fn open_folder(app: tauri::AppHandle, path: String) -> Result<(), GitError> {
+    use tauri_plugin_opener::OpenerExt;
+    if !Path::new(&path).is_dir() {
+        return Err(GitError::Io { detail: format!("フォルダがない: {}", path) });
+    }
+    app.opener().open_path(path, None::<&str>).map_err(|e| GitError::Io { detail: e.to_string() })
+}
+
 #[tauri::command(async)]
 pub fn tag_details(s: State<Git>, repo: String, name: String) -> Result<Option<TagDetails>, GitError> {
     revitree_git::tag_details(git(&s)?, Path::new(&repo), &name)

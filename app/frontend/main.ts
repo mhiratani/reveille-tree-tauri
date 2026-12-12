@@ -8,6 +8,7 @@ import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
+import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
@@ -55,7 +56,7 @@ function renderRepos() {
 	const pinned = saved.repos.filter(r => r.pinned);
 	const others = saved.repos.filter(r => !r.pinned);
 	if (pinned.length) {
-		list.append(h('div', 'group', 'ピン留め'), ...pinned.map(repoItem));
+		list.append(h('div', 'group', 'お気に入り'), ...pinned.map(repoItem));
 		if (others.length) list.append(h('div', 'group', 'すべて'));
 	}
 	list.append(...others.map(repoItem));
@@ -74,11 +75,20 @@ function repoItem(r: RepoEntry): HTMLElement {
 		b.addEventListener('click', ev => { ev.stopPropagation(); run(); });
 		actions.append(b);
 	};
-	action(r.pinned ? '★' : '☆', r.pinned ? 'ピン留めを外す' : 'ピン留め', () => { r.pinned = !r.pinned; save(); renderRepos(); }, r.pinned ? 'on' : '');
+	const togglePin = () => { r.pinned = !r.pinned; save(); renderRepos(); };
+	action(r.pinned ? '★' : '☆', r.pinned ? 'お気に入りから外す' : 'お気に入りに追加', togglePin, r.pinned ? 'on' : '');
 	action('✎', '表示名を変更', () => renameRepo(r));
-	action('✕', '一覧から外す(フォルダは削除されません)', () => removeRepo(r), 'rm');
+	action('✕', '連携解除(フォルダは削除されません)', () => removeRepo(r), 'rm');
 	el.append(h('span', 'icon', '📁'), body, actions);
 	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
+	el.addEventListener('contextmenu', ev => showMenu(ev, r.name || baseName(r.path), [
+		{ label: 'エクスプローラーで開く', run: () => invoke('open_folder', { path: r.path }).catch(e => toast(errorText(e), true)) },
+		{ label: 'フルパスをコピー', run: () => navigator.clipboard.writeText(r.path).then(() => toast('フルパスをコピーしました'), e => toast(`コピーできませんでした: ${e}`, true)) },
+		{ label: '表示名を変更…', run: () => renameRepo(r) },
+		{ label: r.pinned ? 'お気に入りから外す' : 'お気に入りに追加', run: togglePin },
+		'separator',
+		{ label: '連携解除…', danger: true, run: () => removeRepo(r) },
+	]));
 	return el;
 }
 
@@ -92,7 +102,7 @@ async function renameRepo(r: RepoEntry) {
 }
 
 async function removeRepo(r: RepoEntry) {
-	const ok = await confirmDialog('一覧から外す', `「${r.name || baseName(r.path)}」を ReViTree の一覧から外します。\nフォルダやリポジトリ自体は削除されません。`, '一覧から外す', true);
+	const ok = await confirmDialog('連携解除', `「${r.name || baseName(r.path)}」を ReViTree の一覧から外します。\nフォルダやリポジトリ自体は削除されません。`, '連携解除', true);
 	if (!ok) return;
 	saved.repos = saved.repos.filter(x => x.path !== r.path);
 	if (saved.current === r.path) closeRepo();

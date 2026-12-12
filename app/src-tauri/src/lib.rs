@@ -23,6 +23,7 @@ pub fn run() {
             commands::file_diff,
             commands::open_diff_tool,
             commands::open_in_editor,
+            commands::open_folder,
             commands::tag_details,
             commands::read_user,
             commands::create_branch,
