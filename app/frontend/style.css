@@ -321,9 +321,9 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 /* リポジトリの追加 */
 .dialog.add-repo { width: min(480px, 92vw); }
 .add-cards { display: flex; flex-direction: column; gap: 10px; }
-.add-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; border: 1px solid var(--border); border-radius: 14px; background: var(--input-bg); color: var(--fg); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.add-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--fg); transition: border-color .15s, box-shadow .15s, transform .15s; }
 .add-card:hover, .add-card:focus-visible { border-color: var(--accent); box-shadow: 0 4px 16px rgba(var(--tint), .18); transform: translateY(-1px); outline: none; }
-.add-card .ac-icon { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--accent); background: rgba(var(--tint), .12); }
+.add-card .ac-icon { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 7px; color: var(--accent); background: rgba(var(--tint), .12); }
 .add-card:last-child .ac-icon { color: #2f9e8f; background: rgba(47, 158, 143, .13); }
 .add-card .ac-text { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .add-card .ac-title { font-size: 14px; font-weight: 700; }
