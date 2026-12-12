@@ -7,10 +7,10 @@ export interface BranchDialogHost {
 	repo: string;
 	/** 現在のブランチ。HEAD が切り離されていれば null */
 	headName: string | null;
-	/** 履歴の表示を絞り込んでいるブランチ(`main` や `refs/remotes/origin/x`)。絞り込んでいなければ空 */
-	filter: string;
+	/** 履歴の表示を絞り込んでいるブランチ(`main` や `refs/remotes/origin/x`)。絞り込んでいなければ空。複数選べる */
+	filter: string[];
 	onSwitched(): void;
-	onFilter(value: string): void;
+	onFilter(values: string[]): void;
 }
 
 const ICON = {
@@ -68,12 +68,21 @@ export function openBranchDialog(host: BranchDialogHost) {
 		when.title = formatTime(b.commitTime);
 		meta.append(h('div', 'br-author', b.authorName), when);
 		const value = filterValue(b);
-		const filter = iconButton(ICON.filter, host.filter === value ? '絞り込みをやめる' : 'このブランチだけを履歴に表示', () => {
-			host.onFilter(host.filter === value ? '' : value);
-			close();
+		// 絞り込みは複数選べるので、押してもダイアログは閉じずに、選んだかどうかだけを切り替える
+		const on = () => host.filter.includes(value);
+		const filter = iconButton(ICON.filter, '', () => {
+			host.filter = on() ? host.filter.filter(x => x !== value) : [...host.filter, value];
+			host.onFilter(host.filter);
+			paint();
 		});
+		const paint = () => {
+			filter.classList.toggle('on', on());
+			filter.querySelector('.label')?.replaceChildren(on() ? '絞り込みから外す' : '履歴の絞り込みに加える');
+			filter.setAttribute('aria-label', on() ? '絞り込みから外す' : '履歴の絞り込みに加える');
+			filter.title = on() ? '絞り込みから外す' : '履歴の絞り込みに加える(複数選べる)';
+		};
 		filter.classList.add('br-filter');
-		if (host.filter === value) filter.classList.add('on');
+		paint();
 		filter.addEventListener('click', ev => ev.stopPropagation());
 		r.append(icon, main, meta, filter);
 		r.title = current ? '現在のブランチです' : b.remote ? `${b.name} として切り替える` : `${b.name} に切り替える`;

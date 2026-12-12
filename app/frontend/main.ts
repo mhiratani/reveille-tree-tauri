@@ -42,7 +42,8 @@ let repo: RepoInfo | null = null;
 let refs: Refs | null = null;
 let rows: Row[] = [];
 let cursor: string | null = null;
-let branch = '';
+/** 履歴を絞り込んでいるブランチ(FR-HS-05)。空ならすべて */
+let branches: string[] = [];
 let loading = 0;
 /** 選んでいる行(コミットのハッシュ、'*' は未コミットの変更、'stash@{n}' はスタッシュ)と、Ctrl+クリックで比べる相手 */
 let selected: string | null = null;
@@ -248,21 +249,22 @@ function renderTopbar() {
 
 /** 履歴を絞り込んでいるときだけ、ボトムバーの左に「表示: 名前 ✕」を出す。クリックで絞り込みをやめる */
 function renderBranchFilter() {
-	if (branch && refs) {
-		// 絞り込んでいたブランチが消えたら、すべての表示に戻す
-		const exists = branch.startsWith('refs/remotes/')
-			? refs.remoteBranches.some(r => `refs/remotes/${r.remote}/${r.name}` === branch)
-			: refs.branches.some(b => b.name === branch);
-		if (!exists) branch = '';
+	if (branches.length && refs) {
+		// 絞り込んでいたブランチが消えたら、絞り込みから外す
+		branches = branches.filter(v => v.startsWith('refs/remotes/')
+			? refs!.remoteBranches.some(r => `refs/remotes/${r.remote}/${r.name}` === v)
+			: refs!.branches.some(b => b.name === v));
 	}
 	const el = $<HTMLButtonElement>('branchFilter');
-	el.hidden = !branch;
-	el.replaceChildren(h('span', 'muted', '表示:'), h('b', '', filterLabel(branch)), h('span', 'x', '✕'));
+	el.hidden = !branches.length;
+	const names = branches.map(filterLabel);
+	const label = names.length > 2 ? `${names.slice(0, 2).join(', ')} ほか${names.length - 2}件` : names.join(', ');
+	el.replaceChildren(h('span', 'muted', '表示:'), h('b', '', label), h('span', 'x', '✕'));
 	el.title = 'クリックで、すべてのブランチの表示に戻す';
 }
 
-function setBranchFilter(value: string) {
-	branch = value;
+function setBranchFilter(values: string[]) {
+	branches = values;
 	$('history').scrollTop = 0;
 	loadHistory(false);
 }
@@ -272,7 +274,7 @@ function showBranchDialog() {
 	openBranchDialog({
 		repo: repo.root,
 		headName: refs?.head.kind === 'branch' ? refs.head.name : null,
-		filter: branch,
+		filter: [...branches],
 		onSwitched: () => loadHistory(false),
 		onFilter: setBranchFilter,
 	});
@@ -291,7 +293,7 @@ function query(r: Refs | null, loaded: Row[], from: string | null): LogQuery {
 	const rs = repoSettings(repo!.root);
 	return {
 		maxCount: setting<number>('history.pageSize'), skip: loaded.filter(x => x.item.kind === 'commit').length, order: setting<CommitOrder>('history.order'),
-		branches: branch ? [branch] : [],
+		branches,
 		remotes: showRemotes() ? (r?.remotes.map(x => x.name).filter(n => !rs.hiddenRemotes.includes(n)) ?? []) : [],
 		tags: setting<boolean>('history.tags'), reflog: rs.reflog, firstParent: rs.firstParent, mailmap: setting<boolean>('history.mailmap'), signature: setting<boolean>('history.signature'),
 		workingChanges: setting<boolean>('history.workingChanges'), untracked: setting<boolean>('history.untracked'), stashes: setting<boolean>('history.stashes'), cursor: from
@@ -381,6 +383,7 @@ function renderRows() {
 	const headHash = refs?.head.kind === 'branch' ? refs.branches.find(b => refs!.head.kind === 'branch' && b.name === refs!.head.name)?.hash
 		: refs?.head.kind === 'detached' ? refs.head.hash : undefined;
 
+	const related = setting<boolean>('history.dimUnrelated') ? ancestorsOf(headHash) : null;
 	const frag = document.createDocumentFragment();
 	rows.forEach((row, i) => {
 		const el = document.createElement('div');
@@ -407,6 +410,8 @@ function renderRows() {
 			}
 			// マージコミットは件名を薄くする(FR-HS-19)
 			if (c.parents.length > 1) el.classList.add('merge');
+			// 関係の薄いコミット(マージコミットと、HEAD の祖先でないコミット)を薄くする(FR-HS-19)
+			if (related && (c.parents.length > 1 || !related.has(c.hash))) el.classList.add('dim');
 			desc.append(...refLabels(c.hash, color), h('span', 'subject', c.subject));
 			desc.title = c.subject;
 			const time = setting<string>('date.type') === 'commit' ? c.commitTime : c.authorTime;
@@ -450,6 +455,21 @@ function renderRows() {
 	box.append(frag);
 	applyFind(false);
 	drawGraph(svg, headHash);
+}
+
+/** 読み込んだコミットの中で、HEAD とその祖先のハッシュ */
+function ancestorsOf(head: string | undefined): Set<string> {
+	const parents = new Map<string, string[]>();
+	for (const r of rows) if (r.item.kind === 'commit') parents.set(r.item.commit.hash, r.item.commit.parents);
+	const seen = new Set<string>();
+	const stack = head ? [head] : [];
+	while (stack.length) {
+		const h0 = stack.pop()!;
+		if (seen.has(h0)) continue;
+		seen.add(h0);
+		for (const p of parents.get(h0) ?? []) stack.push(p);
+	}
+	return seen;
 }
 
 // ---------- 検索(FR-HS-13) ----------
@@ -695,7 +715,7 @@ async function openRepo(path: string) {
 	}
 	saved.current = repo.root;
 	save();
-	branch = '';
+	branches = [];
 	unselect();
 	// 別のリポジトリの履歴は残さず、読み込み中を出す
 	refs = null;
@@ -760,7 +780,7 @@ $('remoteToggle').addEventListener('click', () => {
 	renderRemoteToggle();
 	loadHistory(false);
 });
-$('branchFilter').addEventListener('click', () => setBranchFilter(''));
+$('branchFilter').addEventListener('click', () => setBranchFilter([]));
 $('findBtn').addEventListener('click', () => ($('findBar').hidden ? openFind() : closeFind()));
 $('findInput').addEventListener('input', () => applyFind(true));
 $('findInput').addEventListener('keydown', ev => {

@@ -36,6 +36,7 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'boolean', key: 'history.stashes', label: 'スタッシュを表示する', def: true },
 		{ type: 'boolean', key: 'history.workingChanges', label: '未コミットの変更を表示する', def: true },
 		{ type: 'boolean', key: 'history.untracked', label: '未追跡のファイルも未コミットの変更に含める', def: true },
+		{ type: 'boolean', key: 'history.dimUnrelated', label: '関係の薄いコミットを薄く表示する', hint: 'マージコミットと、HEAD の祖先でないコミット', def: false },
 		{ type: 'boolean', key: 'history.mailmap', label: '.mailmap で作成者の名前をそろえる', def: false },
 		{ type: 'boolean', key: 'history.signature', label: 'コミットの署名の状態を調べる', hint: '署名の確かめに時間がかかることがある', def: false },
 	] },

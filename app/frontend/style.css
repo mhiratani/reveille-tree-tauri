@@ -155,6 +155,8 @@ select:focus { outline: none; border-color: var(--accent); }
 .row .c-hash { font-family: var(--mono); color: var(--muted); }
 .row.uncommitted .c-desc { font-style: italic; }
 .row.head .c-desc .subject { font-weight: 700; }
+/* 関係の薄いコミット。グラフの線と丸はそのまま、文字だけを薄くする */
+.row.dim > div:not(.c-graph) { opacity: .45; }
 .row.merge .subject { color: var(--muted); }
 /* 件名の欄は札と件名を縦の中央にそろえて横に並べ、はみ出した件名だけを省略する */
 .row > .c-desc { display: flex; align-items: center; }
