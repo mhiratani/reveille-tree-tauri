@@ -161,19 +161,41 @@ async function loadHistory(more: boolean) {
 	if (!more) refreshDetails();
 }
 
-function refLabels(hash: string): HTMLElement[] {
+const REF_ICON = {
+	branch: '<svg viewBox="0 0 16 16" width="11" height="11"><circle cx="5" cy="3.5" r="1.6"/><circle cx="5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M5 5.1v5.8M11.5 7.1c0 2.6-6.5 1.8-6.5 4" fill="none"/></svg>',
+	tag: '<svg viewBox="0 0 16 16" width="11" height="11"><path d="M2.5 2.5h5.2l6 6-5.2 5.2-6-6z" fill="none" stroke-linejoin="round"/><circle cx="5.4" cy="5.4" r="1"/></svg>',
+	stash: '<svg viewBox="0 0 16 16" width="11" height="11"><path d="M2.5 6.5h11v6.5h-11zM4 3.5h8" fill="none" stroke-linejoin="round"/></svg>',
+};
+
+/** ブランチ・タグ・スタッシュの札。左の印をそのコミットの線の色で塗り、札全体も同じ色で薄く塗る */
+function refPill(icon: keyof typeof REF_ICON, name: string, color: string, extra: string[] = [], cls = ''): HTMLElement {
+	const el = h('span', `ref ref-${icon}${cls ? ' ' + cls : ''}`);
+	el.style.setProperty('--c', color);
+	const mark = h('span', 'ref-icon');
+	mark.innerHTML = REF_ICON[icon];
+	el.append(mark, h('span', 'ref-name', name));
+	for (const x of extra) el.append(h('span', 'ref-remote', x));
+	el.title = extra.length ? `${name}(${extra.map(r => `${r}/${name}`).join('、')} と同じ位置)` : name;
+	return el;
+}
+
+/** コミットに付く札。同じ位置にある同じ名前のリモートブランチは、ローカルブランチの札にリモート名だけを添える */
+function refLabels(hash: string, color: string): HTMLElement[] {
 	if (!refs) return [];
 	const out: HTMLElement[] = [];
-	const pill = (text: string, cls: string) => {
-		const el = document.createElement('span');
-		el.className = 'ref ' + cls;
-		el.textContent = text;
-		out.push(el);
-	};
 	const headName = refs.head.kind === 'branch' ? refs.head.name : null;
-	for (const b of refs.branches) if (b.hash === hash) pill(b.name, b.name === headName ? 'head' : 'branch');
-	if (saved.showRemotes) for (const r of refs.remoteBranches) if (r.hash === hash && r.name !== 'HEAD') pill(`${r.remote}/${r.name}`, 'remote');
-	for (const t of refs.tags) if (t.hash === hash) pill(t.name, 'tag');
+	const remotes = saved.showRemotes ? refs.remoteBranches.filter(r => r.hash === hash && r.name !== 'HEAD') : [];
+	const merged = new Set<string>();
+	for (const b of refs.branches) {
+		if (b.hash !== hash) continue;
+		const same = remotes.filter(r => r.name === b.name);
+		same.forEach(r => merged.add(`${r.remote}/${r.name}`));
+		out.push(refPill('branch', b.name, color, same.map(r => r.remote), b.name === headName ? 'head' : ''));
+	}
+	for (const r of remotes) {
+		if (!merged.has(`${r.remote}/${r.name}`)) out.push(refPill('branch', `${r.remote}/${r.name}`, color, [], 'remote'));
+	}
+	for (const t of refs.tags) if (t.hash === hash) out.push(refPill('tag', t.name, color));
 	return out;
 }
 
@@ -201,11 +223,18 @@ function renderRows() {
 		const item = row.item;
 		if (item.kind === 'commit') {
 			const c = item.commit;
-			if (c.hash === headHash) el.classList.add('head');
-			const subject = document.createElement('span');
-			subject.className = 'subject';
-			subject.textContent = c.subject;
-			desc.append(...refLabels(c.hash), subject);
+			const color = COLORS[row.graph.color % COLORS.length];
+			if (c.hash === headHash) {
+				el.classList.add('head');
+				// HEAD のコミットには、札の前に線の色の輪を付ける
+				const ring = h('span', 'head-mark');
+				ring.style.setProperty('--c', color);
+				ring.title = 'HEAD';
+				desc.append(ring);
+			}
+			// マージコミットは件名を薄くする(FR-HS-19)
+			if (c.parents.length > 1) el.classList.add('merge');
+			desc.append(...refLabels(c.hash, color), h('span', 'subject', c.subject));
 			desc.title = c.subject;
 			date.textContent = formatTime(c.authorTime);
 			author.textContent = c.authorName;
@@ -218,7 +247,7 @@ function renderRows() {
 			hash.textContent = '*';
 		} else {
 			el.classList.add('uncommitted');
-			desc.append(Object.assign(document.createElement('span'), { className: 'ref', textContent: `stash@{${item.stash.index}}` }), item.stash.message);
+			desc.append(refPill('stash', `stash@{${item.stash.index}}`, COLORS[row.graph.color % COLORS.length]), h('span', 'subject', item.stash.message));
 			date.textContent = formatTime(item.stash.time);
 			hash.textContent = item.stash.hash.slice(0, 8);
 			hash.title = item.stash.hash;
@@ -371,9 +400,9 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 		const hollow = item.kind !== 'commit' || item.commit.hash === headHash;
 		c.setAttribute('cx', String(x(g.column)));
 		c.setAttribute('cy', String(y(i)));
-		c.setAttribute('r', item.kind === 'commit' ? '4.5' : '3.5');
+		c.setAttribute('r', item.kind === 'commit' ? '5' : '3.5');
 		c.setAttribute('stroke', color(g.color));
-		c.setAttribute('stroke-width', '2');
+		c.setAttribute('stroke-width', '1.5');
 		c.setAttribute('fill', hollow ? 'var(--bg)' : color(g.color));
 		dots.push(c);
 	});
@@ -469,7 +498,6 @@ setSidebar(saved.sidebar);
 setupDetails({
 	repo: () => repo?.root ?? null,
 	select: (hash: string) => select(hash, true),
-	refLabels,
 	close: unselect,
 	relayout: redrawGraph,
 });

@@ -18,7 +18,6 @@ export interface DetailsHost {
 	repo(): string | null;
 	/** 親のハッシュをクリックしたとき、そのコミットを選ぶ */
 	select(hash: string): void;
-	refLabels(hash: string): HTMLElement[];
 	close(): void;
 	/** 詳細の高さが変わったのでグラフを描き直す */
 	relayout(): void;

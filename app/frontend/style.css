@@ -7,7 +7,8 @@
 	--shadow-soft: 0 2px 10px rgba(116, 100, 240, .12);
 	--shadow-pop: 0 12px 36px rgba(70, 50, 160, .22);
 	--row-h: 24px; --graph-w: 48px;
-	--stripe: rgba(116, 100, 240, .055);
+	--tint: 116, 100, 240;
+	--stripe: rgba(var(--tint), .045);
 	--mono: Consolas, "Courier New", monospace;
 	color-scheme: light;
 }
@@ -15,7 +16,8 @@
 	:root {
 		--bg: #1c1a28; --fg: #e6e2f5; --muted: #a29cbf; --side-bg: #232034; --border: #37324f;
 		--hover: #2e2a45; --active: #3d3568; --accent: #a99dff; --danger: #ff8199; --input-bg: #2a263c;
-		--stripe: rgba(169, 157, 255, .06);
+		--tint: 169, 157, 255;
+		--stripe: rgba(var(--tint), .05);
 		--shadow-soft: 0 2px 10px rgba(0, 0, 0, .3);
 		--shadow-pop: 0 12px 36px rgba(0, 0, 0, .5);
 		color-scheme: dark;
@@ -78,7 +80,7 @@ select:focus { outline: none; border-color: var(--accent); }
 
 /* 列の見出しと履歴の行は同じ列幅にする */
 #columns, .row { display: grid; grid-template-columns: var(--graph-w) minmax(200px, 1fr) 130px 150px 76px; }
-#columns { padding: 0 12px 0 0; border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--muted); }
+#columns { padding: 0 12px 0 0; border-bottom: 1px solid rgba(var(--tint), .25); font-size: 12px; font-weight: 600; color: rgb(var(--tint)); background: rgba(var(--tint), .06); }
 #columns > div { padding: 6px 8px; overflow: hidden; white-space: nowrap; }
 #history { flex: 1; overflow: auto; position: relative; }
 #emptyMessage { padding: 24px; color: var(--muted); }
@@ -86,17 +88,28 @@ select:focus { outline: none; border-color: var(--accent); }
 #graphSvg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .row { height: var(--row-h); line-height: var(--row-h); cursor: default; }
 .row.stripe { background: var(--stripe); }
-.row:hover { background: var(--hover); }
-.row.selected { background: var(--active); }
+.row:hover { background: rgba(var(--tint), .09); }
+.row.selected { background: rgba(var(--tint), .16); }
+.row.selected:hover { background: rgba(var(--tint), .22); }
 .row > div { padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .row .c-date, .row .c-author { color: var(--muted); }
 .row .c-hash { font-family: var(--mono); color: var(--muted); }
 .row.uncommitted .c-desc { font-style: italic; }
 .row.head .c-desc .subject { font-weight: 700; }
-.ref { display: inline-block; margin-right: 4px; padding: 0 7px; line-height: 17px; border-radius: 999px; border: 1px solid var(--border); background: var(--input-bg); font-size: 11px; vertical-align: 1px; }
-.ref.head { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.ref.remote { color: var(--muted); }
-.ref.tag::before { content: "🏷 "; font-size: 10px; }
+.row.merge .subject { color: var(--muted); }
+/* ブランチ・タグの札:角を少し丸め、そのコミットの線の色(--c)で薄く塗る。左の印は線の色で塗りつぶす */
+.ref { display: inline-flex; align-items: stretch; height: 18px; margin-right: 5px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, transparent); overflow: hidden; vertical-align: -4px; font-size: 12px; line-height: 16px; }
+.ref-icon { display: flex; align-items: center; padding: 0 4px; background: var(--c); color: #fff; }
+.ref-icon svg { stroke: currentColor; stroke-width: 1.5; fill: currentColor; }
+.ref-icon svg path[fill="none"] { fill: none; }
+.ref-tag .ref-icon svg circle { fill: currentColor; stroke: none; }
+.ref-name { padding: 0 6px; }
+.ref-remote { padding: 0 6px; border-left: 1px solid color-mix(in srgb, var(--c) 45%, transparent); font-style: italic; color: var(--muted); }
+.ref.remote .ref-name { color: var(--muted); }
+/* 現在のブランチは枠を線の色で濃くし、名前を太字にする */
+.ref.head { border-color: var(--c); }
+.ref.head .ref-name { font-weight: 700; }
+.head-mark { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border: 2px solid var(--c); border-radius: 50%; vertical-align: -1px; }
 #more { padding: 10px; text-align: center; }
 #more[hidden] { display: none; }
 
@@ -112,9 +125,9 @@ select:focus { outline: none; border-color: var(--accent); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* 詳細:選んだ行のすぐ下に開く。グラフの列の分だけ右に寄せ、線が左を通り抜ける */
-.row-details { position: relative; display: flex; min-height: 72px; max-height: var(--dt-max, 220px); margin-left: var(--graph-w); background: var(--side-bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.dt-info { flex: 3; min-width: 0; overflow: auto; padding: 8px 14px; border-right: 1px solid var(--border); line-height: 1.55; }
-.dt-files { flex: 2; min-width: 220px; overflow: auto; padding: 5px 6px; border-right: 1px solid var(--border); }
+.row-details { position: relative; display: flex; min-height: 72px; max-height: var(--dt-max, 220px); margin-left: var(--graph-w); background: rgba(var(--tint), .08); border-top: 1px solid rgba(var(--tint), .2); border-bottom: 1px solid rgba(var(--tint), .2); }
+.dt-info { flex: 3; min-width: 0; overflow: auto; padding: 8px 14px; border-right: 1px solid rgba(var(--tint), .2); line-height: 1.55; }
+.dt-files { flex: 2; min-width: 220px; overflow: auto; padding: 5px 6px; border-right: 1px solid rgba(var(--tint), .2); }
 .dt-side { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; }
 .dt-side .icon-btn { width: 28px; height: 28px; }
 .dt-side .gap { height: 4px; }
