@@ -113,6 +113,7 @@ sequenceDiagram
 | `Conflict { stderr }` | 操作が失敗し、マージされていないファイル（`ls-files -u`）が残っている | 競合したことと、解決はターミナルで行うことを見せる |
 | `Parse { detail }` | 出力を解析できなかった | 不具合として見せる |
 | `Io { detail }` | 起動・読み書きに失敗した | そのまま見せる |
+| `DiffToolNotConfigured` | `diff.guitool`・`merge.guitool`・`diff.tool`・`merge.tool` のどれも設定されていない | 差分エディタの設定ダイアログを開く |
 
 ## 3. 読み取りの関数
 
@@ -156,6 +157,7 @@ sequenceDiagram
 
 | 関数 | 主な引数 | Git コマンド | FR |
 | --- | --- | --- | --- |
+| `open_diff_tool` | `from`, `to`, `path`, `oldPath`（意味は `file_diff` と同じ。未追跡のファイルは扱わない） | `difftool --no-prompt --gui`。ツールを閉じるまで戻らない。設定が無いと Git が端末で動くツールを選ぶことがあるので、そのときは起動せずに `DiffToolNotConfigured` を返す | FR-DT-15 |
 | `create_branch` | `name`, `at`, `checkout`, `force` | `branch [-f]`、`checkout` | FR-BR-01 |
 | `checkout` | `target`（ブランチ・コミット） | `checkout <target> --` | FR-BR-02、FR-CM-01 |
 | `checkout_remote_branch` | `remoteBranch`, `localName` | `checkout -b <local> <remote>/<branch>` | FR-BR-03 |

@@ -20,4 +20,6 @@ pub enum GitError {
     Parse { detail: String },
     #[error("入出力に失敗した: {detail}")]
     Io { detail: String },
+    #[error("差分エディタが設定されていない")]
+    DiffToolNotConfigured,
 }

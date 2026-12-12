@@ -19,6 +19,7 @@ export function errorText(e: unknown): string {
 		case 'notARepository': return 'Git のリポジトリではありません。';
 		case 'failed': case 'conflict': return g.stderr;
 		case 'parse': case 'io': return g.detail;
+		case 'diffToolNotConfigured': return '差分エディタが設定されていません。';
 		default: return String(e);
 	}
 }
@@ -67,4 +68,24 @@ export function spinner(): HTMLElement {
 	const e = h('span', 'spinner');
 	e.append(h('i'), h('i'), h('i'));
 	return e;
+}
+
+/** アイコンだけのボタン。名前はマウスを乗せたときの説明に出す */
+export function iconButton(svg: string, label: string, onClick: () => void): HTMLButtonElement {
+	const b = h('button', 'icon-btn');
+	b.type = 'button';
+	b.title = label;
+	b.setAttribute('aria-label', label);
+	b.innerHTML = svg;
+	b.addEventListener('click', onClick);
+	return b;
+}
+
+/**
+ * アプリの設定ダイアログを開く。`section` は最初に見せる項目
+ * TODO: 設定ダイアログは未実装(画面 設計書 §4)。いまは案内だけを出す
+ */
+export function openSettings(section: 'diffTool') {
+	const what = { diffTool: '差分エディタ' }[section];
+	toast(`${what}の設定ダイアログは準備中です。いまは Git の diff.guitool か diff.tool を設定してください。`, true);
 }

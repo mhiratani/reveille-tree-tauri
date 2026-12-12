@@ -95,6 +95,40 @@ pub fn file_diff(
     parse_diff(&out)
 }
 
+/// 差分エディタ(Git の difftool)で開く(FR-DT-05)。ツールが閉じるまで戻らない。
+/// 引数の意味は `file_diff` と同じ。未追跡のファイル(`from` と `to` が両方 null)は比べる相手が無いので扱わない
+pub fn open_diff_tool(git: &dyn GitRunner, repo: &Path, from: Option<&str>, to: Option<&str>, path: &str, old_path: Option<&str>) -> Result<(), GitError> {
+    // 何も設定されていないと Git が既定のツール(端末で動くものもある)を選ぶので、起動しない
+    let mut configured = false;
+    for key in ["diff.guitool", "merge.guitool", "diff.tool", "merge.tool"] {
+        if git.run(repo, &["config", "--get", key])?.status.success() {
+            configured = true;
+            break;
+        }
+    }
+    if !configured {
+        return Err(GitError::DiffToolNotConfigured);
+    }
+    if from.is_none() && to.is_none() {
+        return Err(GitError::Failed { code: None, stderr: "未追跡のファイルは差分エディタで比べられない".into() });
+    }
+    let empty;
+    let from = match from {
+        Some(f) => f,
+        None => {
+            empty = empty_tree(git, repo)?;
+            empty.as_str()
+        }
+    };
+    // --gui は diff.guitool → merge.guitool → diff.tool → merge.tool の順にツールを探す
+    let mut args = vec!["difftool", "--no-prompt", "--gui", from];
+    args.extend(to);
+    args.push("--");
+    args.extend(old_path);
+    args.push(path);
+    stdout_of(git.run(repo, &args)?).map(|_| ())
+}
+
 /// 空のツリーのハッシュ。リポジトリのハッシュの種類(SHA-1 / SHA-256)に合わせて Git に計算させる
 fn empty_tree(git: &dyn GitRunner, repo: &Path) -> Result<String, GitError> {
     Ok(stdout_of(git.run(repo, &["hash-object", "-t", "tree", "--stdin"])?)?.trim().to_string())

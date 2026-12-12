@@ -20,7 +20,7 @@ pub use error::GitError;
 pub use config::{read_user, UserConfig, UserIdentity};
 pub use content::{file_at, FileContent};
 pub use details::{commit_details, tag_details, CommitDetails, TagDetails};
-pub use diff::{file_diff, DiffLine, FileDiff, Hunk, LineKind};
+pub use diff::{file_diff, open_diff_tool, DiffLine, FileDiff, Hunk, LineKind};
 pub use files::{compare, working_changes, ChangeKind, FileChange};
 pub use graph::{GraphCell, GraphLine};
 pub use log::{list_commits, Commit, CommitOrder, CommitPage, LogQuery, Row, RowItem, SignatureStatus};

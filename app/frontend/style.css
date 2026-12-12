@@ -97,8 +97,11 @@ select:focus { outline: none; border-color: var(--accent); }
 .row.uncommitted .c-desc { font-style: italic; }
 .row.head .c-desc .subject { font-weight: 700; }
 .row.merge .subject { color: var(--muted); }
+/* 件名の欄は札と件名を縦の中央にそろえて横に並べ、はみ出した件名だけを省略する */
+.row > .c-desc { display: flex; align-items: center; }
+.row .subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* ブランチ・タグの札:角を少し丸め、そのコミットの線の色(--c)で薄く塗る。左の印は線の色で塗りつぶす */
-.ref { display: inline-flex; align-items: stretch; height: 18px; margin-right: 5px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, transparent); overflow: hidden; vertical-align: -4px; font-size: 12px; line-height: 16px; }
+.ref { flex: none; display: inline-flex; align-items: stretch; height: 19px; margin-right: 5px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--c) 16%, transparent); overflow: hidden; font-size: 12px; line-height: 17px; }
 .ref-icon { display: flex; align-items: center; padding: 0 4px; background: var(--c); color: #fff; }
 .ref-icon svg { stroke: currentColor; stroke-width: 1.5; fill: currentColor; }
 .ref-icon svg path[fill="none"] { fill: none; }
@@ -109,7 +112,7 @@ select:focus { outline: none; border-color: var(--accent); }
 /* 現在のブランチは枠を線の色で濃くし、名前を太字にする */
 .ref.head { border-color: var(--c); }
 .ref.head .ref-name { font-weight: 700; }
-.head-mark { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border: 2px solid var(--c); border-radius: 50%; vertical-align: -1px; }
+.head-mark { flex: none; width: 11px; height: 11px; margin-right: 5px; border: 2px solid var(--c); border-radius: 50%; }
 #more { padding: 10px; text-align: center; }
 #more[hidden] { display: none; }
 
@@ -126,8 +129,8 @@ select:focus { outline: none; border-color: var(--accent); }
 
 /* 詳細:選んだ行のすぐ下に開く。グラフの列の分だけ右に寄せ、線が左を通り抜ける */
 .row-details { position: relative; display: flex; min-height: 72px; max-height: var(--dt-max, 220px); margin-left: var(--graph-w); background: rgba(var(--tint), .08); border-top: 1px solid rgba(var(--tint), .2); border-bottom: 1px solid rgba(var(--tint), .2); }
-.dt-info { flex: 3; min-width: 0; overflow: auto; padding: 8px 14px; border-right: 1px solid rgba(var(--tint), .2); line-height: 1.55; }
-.dt-files { flex: 2; min-width: 220px; overflow: auto; padding: 5px 6px; border-right: 1px solid rgba(var(--tint), .2); }
+.dt-info { flex: 3; min-width: 0; overflow: auto; padding: 4px 14px 8px; border-right: 1px solid rgba(var(--tint), .2); line-height: 1.55; }
+.dt-files { flex: 2; min-width: 220px; overflow: auto; padding: 3px 6px; border-right: 1px solid rgba(var(--tint), .2); }
 .dt-side { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; }
 .dt-side .icon-btn { width: 28px; height: 28px; }
 .dt-side .gap { height: 4px; }
@@ -180,7 +183,8 @@ a.link { color: var(--accent); cursor: pointer; text-decoration: underline; text
 .overlay { position: fixed; inset: 0; background: rgba(40, 30, 80, .35); backdrop-filter: blur(2px); z-index: 50; display: flex; align-items: center; justify-content: center; }
 .modal { background: var(--bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-pop); animation: pop-in .16s ease-out; }
 .viewer { width: 94vw; height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
-.viewer header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.viewer header { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--border); }
+.viewer header .t { margin-right: 6px; }
 .viewer header .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer header .sub { flex: 1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer .content { flex: 1; overflow: auto; font: 12px/1.5 var(--mono); }

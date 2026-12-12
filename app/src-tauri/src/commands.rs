@@ -64,6 +64,22 @@ pub fn file_diff(s: State<Git>, repo: String, from: Option<String>, to: Option<S
 }
 
 #[tauri::command(async)]
+pub fn open_diff_tool(s: State<Git>, repo: String, from: Option<String>, to: Option<String>, path: String, old_path: Option<String>) -> Result<(), GitError> {
+    revitree_git::open_diff_tool(git(&s)?, Path::new(&repo), from.as_deref(), to.as_deref(), &path, old_path.as_deref())
+}
+
+/// 作業中のファイルを OS の既定のアプリで開く(FR-DT-08)
+#[tauri::command(async)]
+pub fn open_in_editor(app: tauri::AppHandle, repo: String, path: String) -> Result<(), GitError> {
+    use tauri_plugin_opener::OpenerExt;
+    let file = Path::new(&repo).join(&path);
+    if !file.is_file() {
+        return Err(GitError::Io { detail: format!("作業中のファイルがない: {}", path) });
+    }
+    app.opener().open_path(file.to_string_lossy(), None::<&str>).map_err(|e| GitError::Io { detail: e.to_string() })
+}
+
+#[tauri::command(async)]
 pub fn tag_details(s: State<Git>, repo: String, name: String) -> Result<Option<TagDetails>, GitError> {
     revitree_git::tag_details(git(&s)?, Path::new(&repo), &name)
 }

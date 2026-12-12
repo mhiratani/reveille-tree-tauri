@@ -18,3 +18,4 @@ revitree-git = { path = "../../crates/revitree-git" }
 serde = { version = "1.0.230", features = ["derive"] }
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.9.0"
+tauri-plugin-opener = "2.7.3"

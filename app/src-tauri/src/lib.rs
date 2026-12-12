@@ -6,6 +6,7 @@ mod watch;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(commands::Git::default())
         .manage(watch::RepoWatcher::default())
         .invoke_handler(tauri::generate_handler![
@@ -18,6 +19,8 @@ pub fn run() {
             commands::compare,
             commands::file_at,
             commands::file_diff,
+            commands::open_diff_tool,
+            commands::open_in_editor,
             commands::tag_details,
             commands::read_user,
             commands::create_branch,
