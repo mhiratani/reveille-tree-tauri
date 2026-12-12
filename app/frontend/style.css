@@ -294,8 +294,9 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .ctx-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctx-item { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font-size: 12.5px; }
 .ctx-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
-.ctx-item.danger { color: var(--danger); }
-.ctx-item.danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+/* 取り消せない操作は、塗らずに赤の太字で示す(ボタンの button.danger の塗りを打ち消す) */
+.ctx-menu .ctx-item.danger { background: transparent; color: var(--danger); font-weight: 700; filter: none; }
+.ctx-menu .ctx-item.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .ctx-item:active:not(:disabled) { transform: none; }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border); }
 /* 操作の指定を選ぶダイアログ */
