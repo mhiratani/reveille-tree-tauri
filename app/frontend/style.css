@@ -341,9 +341,9 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .modal.settings-dialog { width: min(780px, 94vw); height: min(720px, 88vh); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sd-head { display: flex; align-items: center; gap: 16px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
 .sd-head h3 { margin: 0; font-size: 15px; }
-/* 切り替えは丸いピルを並べ、選んだものを塗る */
-.sd-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(var(--tint), .09); }
-.sd-seg button { border: 0; background: transparent; padding: 5px 14px; font-size: 12.5px; color: var(--muted); }
+/* 切り替えは角を少しだけ丸めた枠に並べ、選んだものを塗る */
+.sd-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(var(--tint), .09); }
+.sd-seg button { border: 0; border-radius: 7px; background: transparent; padding: 5px 14px; font-size: 12.5px; color: var(--muted); }
 .sd-seg button:hover:not(:disabled) { color: var(--fg); background: rgba(var(--tint), .08); }
 .sd-seg button.active { background: var(--bg); color: var(--accent); font-weight: 700; box-shadow: 0 1px 4px rgba(var(--tint), .25); }
 .sd-seg button:disabled { opacity: .45; cursor: default; }
