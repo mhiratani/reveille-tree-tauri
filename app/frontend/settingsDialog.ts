@@ -8,7 +8,7 @@ import type { DiffTool } from '../../bindings/DiffTool';
 import type { Refs } from '../../bindings/Refs';
 import type { Remote } from '../../bindings/Remote';
 import { formDialog } from './menu';
-import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, type RepoSettings, repoSettings, replaceSettings, saveRepoSettings, saveSettings, type SettingValue, toRepoSettings } from './settings';
+import { APP_SETTINGS, type AppItem, allSettings, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, defaults, fontFamily, guessService, type PrService, type RepoSettings, repoSettings, replaceSettings, saveRepoSettings, saveSettings, type SettingValue, toRepoSettings, webUrlOf } from './settings';
 import { errorText, h, modal, toast } from './ui';
 
 type GitKind = 'text' | 'bool' | 'select' | 'difftool';
@@ -306,6 +306,44 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		row.append(l, buttons);
 		return row;
 	};
+	const textBox = (value: string, placeholder: string, onInput: (v: string) => void) => {
+		const input = h('input');
+		input.type = 'text';
+		input.spellcheck = false;
+		input.value = value;
+		input.placeholder = placeholder;
+		input.addEventListener('input', () => onInput(input.value.trim()));
+		return input;
+	};
+	/** プルリクエスト(FR-CF-04)。サービスを選ぶと、リモートの URL からリポジトリの URL を入れる */
+	const prSection = (rs: RepoSettings) => {
+		const pr = rs.pullRequest;
+		const card = h('section', 'sd-section');
+		card.append(h('h4', '', 'プルリクエスト'));
+		card.append(row('サービス', 'ブランチの右クリックの「プルリクエストを作る」で開く画面', select(pr.service, [
+			['none', '使わない'], ['github', 'GitHub'], ['gitlab', 'GitLab'], ['bitbucket', 'Bitbucket'], ['custom', 'URL の型を自分で書く'],
+		], v => {
+			pr.service = v as PrService;
+			if (pr.service !== 'none' && pr.service !== 'custom' && !pr.url) pr.url = remotes.map(r => webUrlOf(r.fetchUrl)).find(Boolean) ?? '';
+			render();
+		})));
+		if (pr.service === 'none') {
+			// リモートの URL からサービスが分かれば、選べることを知らせる
+			const guess = remotes.map(r => webUrlOf(r.fetchUrl)).find(u => guessService(u) !== 'none');
+			if (guess) card.append(h('div', 'sd-row sd-hint', `リモートは ${guess} です。サービスを選ぶと、ブランチからプルリクエストを作る画面を開けます。`));
+			return card;
+		}
+		const custom = pr.service === 'custom';
+		card.append(row(custom ? 'URL の型' : 'リポジトリの URL',
+			custom ? '{source} を作成元のブランチ、{target} を作成先のブランチに置き換えて開く' : 'ブラウザで開くリポジトリのトップの URL',
+			textBox(pr.url, custom ? '例: https://example.com/repo/compare?from={source}&to={target}' : '例: https://github.com/owner/repo', v => { pr.url = v; })));
+		if (pr.service === 'github' || custom) {
+			card.append(row('作成先のブランチ', '空なら、作るときに現在のブランチを作成先にする', textBox(pr.target, '例: main', v => { pr.target = v; })));
+		} else {
+			card.append(h('div', 'sd-row sd-hint', '作成先のブランチは、開いた画面でサービスの既定から選び直せます。'));
+		}
+		return card;
+	};
 	const renderRepo = (pane: HTMLElement) => {
 		const rs = repoEdit!;
 		pane.append(h('p', 'sd-note', `${t.repoName} だけに効く、ReViTree が覚える設定です。リモートの操作はボタンを押したときに実行します。`));
@@ -328,6 +366,8 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		addRow.append(add);
 		rcard.append(addRow);
 		pane.append(rcard);
+
+		pane.append(prSection(rs));
 
 		const hcard = h('section', 'sd-section');
 		hcard.append(h('h4', '', '履歴'));

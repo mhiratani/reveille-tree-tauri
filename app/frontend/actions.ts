@@ -7,7 +7,7 @@ import type { Refs } from '../../bindings/Refs';
 import type { Stash } from '../../bindings/Stash';
 import type { TagDetails } from '../../bindings/TagDetails';
 import { type Field, formDialog, type MenuItem, showMenu, type Values } from './menu';
-import { setting } from './settings';
+import { pullRequestUrl, repoSettings, setting } from './settings';
 import { errorText, formatTime, h, modal, toast } from './ui';
 
 export interface ActionHost {
@@ -222,10 +222,25 @@ export function branchMenu(ev: MouseEvent, name: string) {
 			run: v => git('push_branch', { args: { name, remotes: v.remotes, setUpstream: v.setUpstream, force: v.force } }, `${name} をプッシュしました`),
 		}) },
 		{ label: 'アーカイブに書き出す…', disabled: remoteRepo(), run: () => archiveDialog(name, name) },
+		...pullRequestItem(upstream ? upstream.slice(upstream.indexOf('/') + 1) : name),
 		'separator',
 		{ label: '名前をコピー', run: () => copy(name, 'ブランチ名') },
 	];
 	showMenu(ev, `ブランチ ${name}`, items);
+}
+
+/** プルリクエストを作る画面をブラウザで開く(FR-BR-12)。リポジトリの設定でサービスを選んでいなければ出さない */
+function pullRequestItem(source: string): MenuItem[] {
+	const repo = host.repo();
+	const pr = repo ? repoSettings(repo).pullRequest : null;
+	if (!pr || pr.service === 'none') return [];
+	const target = pr.target || current() || 'main';
+	const url = pullRequestUrl(pr, source, target);
+	return [{
+		label: 'プルリクエストを作る…',
+		disabled: !url || source === target,
+		run: () => { invoke('open_url', { url }).catch(e => toast(String(e), true)); },
+	}];
 }
 
 export function remoteBranchMenu(ev: MouseEvent, remote: string, name: string) {
@@ -249,6 +264,7 @@ export function remoteBranchMenu(ev: MouseEvent, remote: string, name: string) {
 			fields: [{ kind: 'check', key: 'force', label: '早送りできなくても上書きする' }], okLabel: 'フェッチする',
 			run: v => git('fetch_into_branch', { remote, name, force: v.force }, `${name} にフェッチしました`),
 		}) },
+		...pullRequestItem(name),
 		'separator',
 		{ label: 'リモートのブランチを削除…', danger: true, run: () => confirmRun('リモートのブランチを削除', `リモート ${remote} のブランチ ${name} を削除します。ほかの人にも影響します。`, '削除する', () => git('delete_remote_branch', { remote, name }, `${full} を削除しました`), true) },
 		'separator',

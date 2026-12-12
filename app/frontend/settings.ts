@@ -151,7 +151,12 @@ export async function saveSetting(key: string, value: SettingValue) {
 /** メッセージの中の Issue 番号を URL に変える規則。`url` の $1 などは `pattern` のグループで置き換える */
 export interface IssueLink { pattern: string; url: string }
 
+/** プルリクエストを作る画面を開くサービス(FR-CF-04)。custom の `url` は {source} と {target} を置き換える URL の型 */
+export type PrService = 'none' | 'github' | 'gitlab' | 'bitbucket' | 'custom';
+export interface PullRequestSetting { service: PrService; url: string; target: string }
+
 export interface RepoSettings {
+	pullRequest: PullRequestSetting;
 	firstParent: boolean;
 	reflog: boolean;
 	/** 履歴に出さないリモート */
@@ -169,7 +174,14 @@ export function repoSettings(root: string): RepoSettings {
 export function toRepoSettings(v: unknown): RepoSettings {
 	const r = (v && typeof v === 'object' ? v : null) as Partial<RepoSettings> | null;
 	const list = <T>(v: unknown, ok: (x: unknown) => x is T): T[] => Array.isArray(v) ? v.filter(ok) : [];
+	const pr = (r?.pullRequest && typeof r.pullRequest === 'object' ? r.pullRequest : {}) as Partial<PullRequestSetting>;
+	const str = (x: unknown) => typeof x === 'string' ? x : '';
 	return {
+		pullRequest: {
+			service: (['github', 'gitlab', 'bitbucket', 'custom'] as const).find(s => s === pr.service) ?? 'none',
+			url: str(pr.url),
+			target: str(pr.target),
+		},
 		firstParent: r?.firstParent === true,
 		reflog: r?.reflog === true,
 		hiddenRemotes: list(r?.hiddenRemotes, (x): x is string => typeof x === 'string'),
@@ -179,12 +191,44 @@ export function toRepoSettings(v: unknown): RepoSettings {
 
 export async function saveRepoSettings(root: string, rs: RepoSettings) {
 	const all = { ...(stored.repositories && typeof stored.repositories === 'object' ? stored.repositories as Record<string, unknown> : {}) };
-	const empty = !rs.firstParent && !rs.reflog && !rs.hiddenRemotes.length && !rs.issueLinks.length;
+	const empty = rs.pullRequest.service === 'none' && !rs.firstParent && !rs.reflog && !rs.hiddenRemotes.length && !rs.issueLinks.length;
 	if (empty) delete all[root]; else all[root] = rs;
 	const next: Record<string, unknown> = { ...stored, repositories: all };
 	if (!Object.keys(all).length) delete next.repositories;
 	await invoke('write_settings', { settings: next });
 	stored = next;
+}
+
+/** リモートの URL(https、ssh、scp の形)から、ブラウザで開くリポジトリの URL を作る。作れなければ空 */
+export function webUrlOf(remoteUrl: string): string {
+	const u = remoteUrl.trim().replace(/\.git$/, '').replace(/\/+$/, '');
+	const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)(.+)$/.exec(u);
+	if (scp && scp[1].length > 1 && !/^[a-z]+:\/\//i.test(u)) return `https://${scp[1]}/${scp[2]}`;
+	const m = /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(u);
+	return m ? `https://${m[1]}/${m[2]}` : '';
+}
+
+/** URL のホストから、プルリクエストのサービスを推し量る */
+export function guessService(webUrl: string): PrService {
+	const host = /^https?:\/\/([^/]+)/.exec(webUrl)?.[1]?.toLowerCase() ?? '';
+	return host === 'github.com' ? 'github' : host === 'gitlab.com' ? 'gitlab' : host === 'bitbucket.org' ? 'bitbucket' : 'none';
+}
+
+/**
+ * プルリクエストを作る画面の URL。GitHub は作成先(target)も入れる。GitLab と Bitbucket は作成元だけを渡し、作成先はサービスの既定に任せる
+ * (公式の文書で確かめられたのが作成元の指定だけのため)
+ */
+export function pullRequestUrl(pr: PullRequestSetting, source: string, target: string): string | null {
+	const enc = (s: string) => encodeURIComponent(s).replace(/%2F/g, '/');
+	const base = pr.url.trim().replace(/\/+$/, '');
+	if (!base) return null;
+	switch (pr.service) {
+		case 'github': return `${base}/compare/${enc(target)}...${enc(source)}?quick_pull=1`;
+		case 'gitlab': return `${base}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encodeURIComponent(source)}`;
+		case 'bitbucket': return `${base}/pull-requests/new?source=${encodeURIComponent(source)}`;
+		case 'custom': return base.replace(/\{source\}/g, encodeURIComponent(source)).replace(/\{target\}/g, encodeURIComponent(target));
+		default: return null;
+	}
 }
 
 /** メッセージを、Issue へのリンクを含む部品の並びにする。規則の正規表現が正しくなければ、その規則は使わない */
