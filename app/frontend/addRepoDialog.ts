@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { SshHost } from '../../bindings/SshHost';
-import { githubPanel } from './github';
 import { errorText, h, iconButton, modal, spinner } from './ui';
 
 export interface AddRepoHost {
@@ -165,13 +164,6 @@ export function openAddRepoDialog(host: AddRepoHost) {
 		nameF.input.addEventListener('input', () => { nameEdited = !!nameF.input.value; refresh(); });
 		urlF.input.addEventListener('input', () => { if (!nameEdited) nameF.input.value = repoNameOf(urlF.input.value); refresh(); });
 		parentF.input.addEventListener('input', () => refresh());
-		// GitHub の一覧から選んだら、URL とフォルダ名を入れる
-		const gh = githubPanel((url, name) => {
-			urlF.input.value = url;
-			nameF.input.value = name;
-			nameEdited = false;
-			refresh();
-		});
 		const err = h('div', 'err');
 		const cancel = h('button', '', 'キャンセル');
 		cancel.addEventListener('click', closeIfIdle);
@@ -204,7 +196,7 @@ export function openAddRepoDialog(host: AddRepoHost) {
 		box.replaceChildren(
 			head,
 			h('p', 'note', 'ログインが要るリポジトリは、Git の認証(Git Credential Manager)の画面が開きます。SSH の URL は、ssh-agent に登録した鍵を使います。'),
-			gh, urlF.f, parentF.f, nameF.f, err, buttons,
+			urlF.f, parentF.f, nameF.f, err, buttons,
 		);
 		urlF.input.focus();
 	};
