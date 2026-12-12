@@ -153,6 +153,8 @@ function renderTopbar() {
 	$('remoteToggle').hidden = !hasRemotes;
 	$('fetchBtn').hidden = !hasRemotes;
 	$('refreshBtn').hidden = !repo;
+	$('findBtn').hidden = !repo;
+	$('terminalBtn').hidden = !repo;
 	renderRemoteToggle();
 	if (!repo) return;
 	const head: Head = refs?.head ?? repo.head;
@@ -353,7 +355,76 @@ function renderRows() {
 		frag.append(el);
 	});
 	box.append(frag);
+	applyFind(false);
 	drawGraph(svg, headHash);
+}
+
+// ---------- 検索(FR-HS-13) ----------
+
+/** 見つかった行の印と、いま見ている番号 */
+let findKeys: string[] = [];
+let findIndex = -1;
+
+function openFind() {
+	if (!repo) return;
+	$('findBar').hidden = false;
+	const input = $<HTMLInputElement>('findInput');
+	input.focus();
+	input.select();
+	applyFind(true);
+}
+
+function closeFind() {
+	$('findBar').hidden = true;
+	findKeys = [];
+	findIndex = -1;
+	markFind();
+}
+
+/** 読み込んだ行から、件名・作成者・ハッシュの先頭が合う行を探す。`jump` なら最初の候補へ移動する */
+function applyFind(jump: boolean) {
+	const q = $<HTMLInputElement>('findInput').value.trim().toLowerCase();
+	const prev = findKeys[findIndex];
+	findKeys = [];
+	if (!$('findBar').hidden && q) {
+		for (const row of rows) {
+			const item = row.item;
+			const hit = item.kind === 'commit'
+				? item.commit.subject.toLowerCase().includes(q) || item.commit.authorName.toLowerCase().includes(q) || item.commit.hash.startsWith(q)
+				: item.kind === 'stash' ? item.stash.message.toLowerCase().includes(q) || item.stash.hash.startsWith(q) : false;
+			if (hit) findKeys.push(rowKey(row));
+		}
+	}
+	// 読み直しても、見ていた行が残っていればそこを指したままにする
+	const keep = prev ? findKeys.indexOf(prev) : -1;
+	findIndex = keep >= 0 && !jump ? keep : findKeys.length ? 0 : -1;
+	markFind();
+	if (jump) scrollToFind();
+}
+
+function stepFind(delta: number) {
+	if (!findKeys.length) return;
+	findIndex = (findIndex + delta + findKeys.length) % findKeys.length;
+	markFind();
+	scrollToFind();
+}
+
+function markFind() {
+	const hits = new Set(findKeys);
+	const current = findKeys[findIndex];
+	for (const e of $('rows').querySelectorAll<HTMLElement>('.row')) {
+		e.classList.toggle('find-hit', hits.has(e.dataset.key!));
+		e.classList.toggle('find-current', e.dataset.key === current);
+	}
+	const q = $<HTMLInputElement>('findInput').value.trim();
+	$('findCount').textContent = !q ? '' : findKeys.length ? `${findIndex + 1} / ${findKeys.length}` : '見つかりません';
+	$('findBar').classList.toggle('none', !!q && !findKeys.length);
+}
+
+function scrollToFind() {
+	const key = findKeys[findIndex];
+	if (!key) return;
+	$('rows').querySelector<HTMLElement>(`.row[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'center' });
 }
 
 // ---------- 選択と詳細 ----------
@@ -531,6 +602,7 @@ async function openRepo(path: string) {
 
 function closeRepo() {
 	unselect();
+	closeFind();
 	repo = null;
 	refs = null;
 	rows = [];
@@ -580,10 +652,23 @@ $('remoteToggle').addEventListener('click', () => {
 	loadHistory(false);
 });
 $('branchFilter').addEventListener('click', () => setBranchFilter(''));
+$('findBtn').addEventListener('click', () => ($('findBar').hidden ? openFind() : closeFind()));
+$('findInput').addEventListener('input', () => applyFind(true));
+$('findInput').addEventListener('keydown', ev => {
+	if (ev.key === 'Enter') { ev.preventDefault(); stepFind(ev.shiftKey ? -1 : 1); }
+	if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFind(); }
+});
+$('findPrev').addEventListener('click', () => stepFind(-1));
+$('findNext').addEventListener('click', () => stepFind(1));
+$('findClose').addEventListener('click', closeFind);
+$('terminalBtn').addEventListener('click', () => {
+	if (repo) invoke('open_terminal', { repo: repo.root }).catch(e => toast(String(e), true));
+});
 $('switchBranchBtn').addEventListener('click', showBranchDialog);
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }
 	if (ev.key === 'F5' || (ev.ctrlKey && ev.key.toLowerCase() === 'r')) { ev.preventDefault(); loadHistory(false); }
+	if (ev.ctrlKey && ev.key.toLowerCase() === 'f' && !document.querySelector('.overlay')) { ev.preventDefault(); openFind(); }
 	if (document.querySelector('.overlay') || (ev.target as HTMLElement).closest('input, select, textarea')) return;
 	if (ev.key === 'Escape') unselect();
 	if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSelection(1); }
