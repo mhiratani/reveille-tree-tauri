@@ -115,7 +115,16 @@ select:focus { outline: none; border-color: var(--accent); }
 #repoName + #headBranch { margin-left: 8px; padding-left: 14px; border-left: 1px solid rgba(var(--tint), .25); }
 
 /* 列の見出しと履歴の行は同じ列幅にする */
-#columns, .row { display: grid; grid-template-columns: var(--graph-w) minmax(200px, 1fr) 130px 150px 76px; }
+#columns, .row { display: grid; grid-template-columns: var(--cols, var(--graph-w) minmax(200px, 1fr) 130px 150px 76px); }
+/* 表示しない列(FR-HS-09) */
+:root[data-hide-date] .c-date, :root[data-hide-author] .c-author, :root[data-hide-commit] .c-hash { display: none; }
+/* 列の境界のつまみ。見出しの右端に重ね、ドラッグで幅を変える */
+#columns > div { position: relative; }
+.col-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
+.col-resize::after { content: ''; position: absolute; top: 25%; bottom: 25%; right: 0; width: 1px; background: rgba(var(--tint), .25); }
+.col-resize:hover::after, .col-resize.drag::after { top: 0; bottom: 0; width: 2px; background: var(--accent); }
+/* 最後に見えている列の右の境界は出さない */
+:root[data-hide-commit][data-hide-author] .c-date .col-resize, :root[data-hide-commit] .c-author .col-resize, :root[data-hide-date][data-hide-author][data-hide-commit] .c-desc .col-resize { display: none; }
 #columns { padding: 0 12px 0 0; border-bottom: 1px solid rgba(var(--tint), .25); font-size: 12px; font-weight: 600; color: rgb(var(--tint)); background: rgba(var(--tint), .06); }
 #columns > div { padding: 6px 8px; overflow: hidden; white-space: nowrap; }
 #history { flex: 1; overflow: auto; position: relative; }
@@ -305,6 +314,8 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .ctx-menu { position: fixed; z-index: 90; min-width: 220px; max-width: 360px; padding: 6px; background: var(--bg); border: 1px solid rgba(var(--tint), .25); border-radius: 12px; box-shadow: var(--shadow-pop); animation: pop-in .12s ease-out; }
 .ctx-title { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctx-item { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; font-size: 12.5px; }
+.ctx-item.check { display: flex; align-items: center; gap: 6px; }
+.ctx-item .mark { width: 14px; color: var(--accent); font-weight: 700; }
 .ctx-item:hover:not(:disabled) { background: rgba(var(--tint), .09); }
 /* 取り消せない操作は、塗らずに赤の太字で示す(ボタンの button.danger の塗りを打ち消す) */
 .ctx-menu .ctx-item.danger { background: transparent; color: var(--danger); font-weight: 700; filter: none; }

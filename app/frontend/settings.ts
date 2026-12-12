@@ -21,6 +21,14 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'font', key: 'font.ui', label: '画面のフォント', hint: '空なら Segoe UI / Yu Gothic UI', def: '', mono: false },
 		{ type: 'font', key: 'font.mono', label: '等幅フォント', hint: 'ハッシュと差分に使う。空なら Consolas', def: '', mono: true },
 	] },
+	{ id: 'columns', title: '列', items: [
+		{ type: 'boolean', key: 'columns.date', label: 'Date の列を表示する', hint: '列の見出しの右クリックでも切り替えられる', def: true },
+		{ type: 'number', key: 'columns.date.width', label: 'Date の列の幅(px)', hint: '列の見出しの境界のドラッグでも変えられる', def: 130, min: 60, max: 600 },
+		{ type: 'boolean', key: 'columns.author', label: 'Author の列を表示する', def: true },
+		{ type: 'number', key: 'columns.author.width', label: 'Author の列の幅(px)', def: 150, min: 60, max: 600 },
+		{ type: 'boolean', key: 'columns.commit', label: 'Commit の列を表示する', def: true },
+		{ type: 'number', key: 'columns.commit.width', label: 'Commit の列の幅(px)', def: 76, min: 60, max: 600 },
+	] },
 	{ id: 'history', title: '履歴', items: [
 		{ type: 'select', key: 'history.order', label: 'コミットの並び順', def: 'date', options: [['date', 'コミットした日時'], ['authorDate', '作成した日時'], ['topo', '親子の順(枝ごとにまとめる)']] },
 		{ type: 'number', key: 'history.pageSize', label: '1回に読み込むコミットの数', hint: '下までスクロールすると続きを読み込む', def: 300, min: 50, max: 5000 },
@@ -111,6 +119,7 @@ function applySettings() {
 	if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 	else delete document.documentElement.dataset.theme;
 	document.documentElement.dataset.effectiveTheme = effectiveTheme();
+	applyColumns();
 	const root = document.documentElement.style;
 	root.setProperty('--ui-font', fontFamily(setting<string>('font.ui'), DEFAULT_UI_FONT));
 	root.setProperty('--mono', fontFamily(setting<string>('font.mono'), DEFAULT_MONO_FONT));
@@ -119,3 +128,23 @@ function applySettings() {
 // 「OS に合わせる」のとき、OS のテーマが変わったらボタンの絵も合わせる
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
 applySettings();
+
+export type ColumnId = 'date' | 'author' | 'commit';
+export const COLUMN_IDS: ColumnId[] = ['date', 'author', 'commit'];
+
+/** 列の並び(FR-HS-09)。表示しない列は並びから外し、その列のセルを隠す */
+export function applyColumns(widths?: Partial<Record<ColumnId, number>>) {
+	const root = document.documentElement;
+	const parts = ['var(--graph-w)', 'minmax(200px, 1fr)'];
+	for (const c of COLUMN_IDS) {
+		const shown = setting<boolean>(`columns.${c}`);
+		root.toggleAttribute(`data-hide-${c}`, !shown);
+		if (shown) parts.push(`${widths?.[c] ?? setting<number>(`columns.${c}.width`)}px`);
+	}
+	root.style.setProperty('--cols', parts.join(' '));
+}
+
+/** 設定を1つだけ変えて保存する */
+export async function saveSetting(key: string, value: SettingValue) {
+	await saveSettings({ ...allSettings(), [key]: value });
+}

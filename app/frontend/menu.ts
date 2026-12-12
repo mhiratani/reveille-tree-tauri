@@ -1,7 +1,8 @@
 // 右クリックのメニューと、操作の指定を選ぶダイアログ
 import { errorText, h, modal } from './ui';
 
-export type MenuItem = { label: string; run: () => void; danger?: boolean; disabled?: boolean } | 'separator';
+/** `checked` を指定すると、選んでいるかどうかを印で示す項目になる */
+export type MenuItem = { label: string; run: () => void; danger?: boolean; disabled?: boolean; checked?: boolean } | 'separator';
 
 let openMenu: HTMLElement | null = null;
 
@@ -20,9 +21,16 @@ export function showMenu(ev: MouseEvent, title: string, items: MenuItem[]) {
 	menu.append(h('div', 'ctx-title', title));
 	for (const item of items) {
 		if (item === 'separator') { menu.append(h('div', 'ctx-sep')); continue; }
-		const b = h('button', 'ctx-item' + (item.danger ? ' danger' : ''), item.label);
+		const b = h('button', 'ctx-item' + (item.danger ? ' danger' : ''));
+		if (item.checked !== undefined) {
+			b.classList.add('check');
+			b.setAttribute('role', 'menuitemcheckbox');
+			b.setAttribute('aria-checked', String(item.checked));
+			b.append(h('span', 'mark', item.checked ? '✓' : ''));
+		}
+		b.append(item.label);
 		b.type = 'button';
-		b.setAttribute('role', 'menuitem');
+		if (item.checked === undefined) b.setAttribute('role', 'menuitem');
 		b.disabled = !!item.disabled;
 		b.addEventListener('click', () => { closeMenu(); item.run(); });
 		menu.append(b);

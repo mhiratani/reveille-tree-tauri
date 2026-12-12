@@ -15,7 +15,7 @@ import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { loadSettings, setting, toggleTheme } from './settings';
+import { applyColumns, COLUMN_IDS, type ColumnId, loadSettings, saveSetting, setting, toggleTheme } from './settings';
 import { openSettingsDialog } from './settingsDialog';
 import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, relativeTime, setSettingsOpener, toast } from './ui';
 
@@ -157,6 +157,46 @@ function showSettings(focus?: 'diffTool') {
 		focus,
 		saved: () => { renderRows(); loadHistory(false); },
 	});
+}
+
+// ---------- 列(FR-HS-09) ----------
+
+const COLUMN_LABEL: Record<ColumnId, string> = { date: 'Date', author: 'Author', commit: 'Commit' };
+
+/** 見出しの右クリックで表示する列を選び、境界のドラッグで幅を変える */
+function setupColumns() {
+	$('columns').addEventListener('contextmenu', ev => showMenu(ev, '表示する列', COLUMN_IDS.map(c => ({
+		label: COLUMN_LABEL[c],
+		checked: setting<boolean>(`columns.${c}`),
+		run: () => { saveSetting(`columns.${c}`, !setting<boolean>(`columns.${c}`)).then(redrawGraph).catch(e => toast(String(e), true)); },
+	}))));
+	for (const handle of $('columns').querySelectorAll<HTMLElement>('.col-resize')) {
+		handle.addEventListener('mousedown', down => {
+			down.preventDefault();
+			down.stopPropagation();
+			// Description の右の境界は、その右の列の幅を変える(Description は残りの幅を使うため)。ほかは境界の左の列の幅を変える
+			const after = handle.dataset.after as 'desc' | ColumnId;
+			const shown = COLUMN_IDS.filter(c => setting<boolean>(`columns.${c}`));
+			const target: ColumnId | undefined = after === 'desc' ? shown[0] : after;
+			if (!target) return;
+			const sign = after === 'desc' ? -1 : 1;
+			const start = setting<number>(`columns.${target}.width`);
+			let width = start;
+			handle.classList.add('drag');
+			const move = (e: MouseEvent) => {
+				width = Math.round(Math.max(60, Math.min(600, start + sign * (e.clientX - down.clientX))));
+				applyColumns({ [target]: width });
+			};
+			const up = () => {
+				document.removeEventListener('mousemove', move);
+				document.removeEventListener('mouseup', up);
+				handle.classList.remove('drag');
+				if (width !== start) saveSetting(`columns.${target}.width`, width).catch(e => toast(String(e), true));
+			};
+			document.addEventListener('mousemove', move);
+			document.addEventListener('mouseup', up);
+		});
+	}
 }
 
 async function addLocal() {
@@ -734,6 +774,7 @@ listen<string>('repo-changed', ev => {
 
 setSidebar(saved.sidebar);
 setupSidebarResize();
+setupColumns();
 setupActions({
 	repo: () => repo?.root ?? null,
 	refs: () => refs,
