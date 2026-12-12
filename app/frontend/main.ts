@@ -768,6 +768,7 @@ async function fetchAll() {
 // ---------- 起動 ----------
 
 $('addRepoBtn').addEventListener('click', addRepo);
+$('emptyAddBtn').addEventListener('click', addRepo);
 $('sidebarToggle').addEventListener('click', () => setSidebar(!saved.sidebar));
 $('refreshBtn').addEventListener('click', () => loadHistory(false));
 $('fetchBtn').addEventListener('click', fetchAll);

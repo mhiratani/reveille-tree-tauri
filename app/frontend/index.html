@@ -10,6 +10,7 @@
 	<div id="app">
 		<aside id="sidebar">
 			<div id="sidebarHeader">
+				<img class="brand" src="assets/symbol.png" alt="" width="22" height="22">
 				<span class="title">リポジトリ</span>
 				<button id="addRepoBtn" class="add-btn" type="button" title="リポジトリを追加" aria-label="リポジトリを追加">
 					<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -48,7 +49,12 @@
 				<button id="findClose" class="icon-btn" type="button" title="閉じる(Esc)"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
 			</div>
 			<div id="history">
-				<div id="emptyMessage">左の「＋ フォルダ」からリポジトリを追加してください</div>
+				<div id="emptyMessage">
+					<img src="assets/symbol.png" alt="" width="168" height="168">
+					<div class="empty-name">ReViTree</div>
+					<div class="empty-text">リポジトリを追加すると、ここに履歴が育ちます</div>
+					<button id="emptyAddBtn" class="primary" type="button">リポジトリを追加</button>
+				</div>
 				<div id="initialLoading" class="loading big" role="status" aria-label="読み込み中" hidden><span class="spinner"><i></i><i></i><i></i></span></div>
 				<div id="rows"><svg id="graphSvg"></svg></div>
 				<div id="more" hidden><button id="moreBtn">さらに読み込む</button></div>

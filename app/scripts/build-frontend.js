@@ -9,6 +9,8 @@ fs.mkdirSync(dist, { recursive: true });
 for (const f of ['index.html', 'style.css']) {
 	fs.copyFileSync(path.join(root, 'frontend', f), path.join(dist, f));
 }
+// シンボルなどの画像
+fs.cpSync(path.join(root, 'frontend', 'assets'), path.join(dist, 'assets'), { recursive: true });
 
 esbuild.build({
 	entryPoints: [path.join(root, 'frontend', 'main.ts')],

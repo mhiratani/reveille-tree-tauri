@@ -83,6 +83,7 @@ select:focus { outline: none; border-color: var(--accent); }
 #sideResizer:hover, #sideResizer.drag { background: var(--accent); opacity: .5; }
 #sidebarHeader { display: flex; align-items: center; gap: 6px; padding: 10px 8px 8px 14px; }
 #sidebarHeader .title { flex: 1; font-weight: 700; letter-spacing: .02em; }
+#sidebarHeader .brand { flex: none; margin-left: -4px; }
 /* 追加は丸い ＋。マウスを乗せると影が濃くなり、少し明るくなる */
 #sidebarHeader .add-btn { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; background: linear-gradient(135deg, #8f7dff, var(--accent)); box-shadow: 0 3px 10px rgba(var(--tint), .35); transition: box-shadow .18s, filter .18s; }
 #sidebarHeader .add-btn:hover { color: #fff; filter: brightness(1.08); box-shadow: 0 5px 14px rgba(var(--tint), .45); }
@@ -141,7 +142,12 @@ select:focus { outline: none; border-color: var(--accent); }
 /* 見つかった行は薄い黄色、いま見ている行は濃い黄色にする */
 .row.find-hit { background: rgba(224, 176, 48, .12); }
 .row.find-current { background: rgba(224, 176, 48, .30); }
-#emptyMessage { padding: 24px; color: var(--muted); }
+/* リポジトリを開いていないときは、シンボルを真ん中に大きく出す */
+#emptyMessage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; color: var(--muted); text-align: center; }
+#emptyMessage[hidden] { display: none; }
+#emptyMessage img { margin-bottom: 6px; filter: drop-shadow(0 6px 18px rgba(var(--tint), .18)); }
+#emptyMessage .empty-name { font-size: 22px; font-weight: 800; letter-spacing: .02em; color: var(--fg); }
+#emptyMessage .empty-text { margin-bottom: 12px; }
 #rows { position: relative; }
 /* グラフは詳細の台より手前に描き、台を敷いたグラフの列の上を線が通り抜けるようにする */
 #graphSvg { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; overflow: visible; }
