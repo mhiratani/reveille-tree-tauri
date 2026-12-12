@@ -17,6 +17,7 @@ pub fn run() {
             commands::commit_details,
             commands::compare,
             commands::file_at,
+            commands::file_diff,
             commands::tag_details,
             commands::read_user,
             commands::create_branch,

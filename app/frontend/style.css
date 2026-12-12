@@ -107,3 +107,56 @@ select:focus { outline: none; border-color: var(--accent); }
 .toast { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; box-shadow: var(--shadow-pop); white-space: pre-wrap; word-break: break-word; animation: pop-in .2s ease-out; }
 .toast.error { border-color: var(--danger); }
 @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* 詳細:履歴の下に固定して開く。左にコミットの情報、右に変更されたファイル */
+#details { position: relative; height: 38%; min-height: 120px; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--side-bg); }
+#details[hidden] { display: none; }
+#detailsResizer { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; z-index: 5; }
+#detailsResizer:hover { background: var(--accent); opacity: .5; }
+.dt-head { display: flex; align-items: center; padding: 4px 8px 0 14px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.dt-head .spacer { flex: 1; }
+.dt-head .icon-btn { width: 26px; height: 26px; font-size: 12px; }
+.dt-body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 4px 10px 10px; }
+#dtInfo, #dtFiles { overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+#dtInfo { flex: 3; min-width: 0; }
+#dtFiles { flex: 2; min-width: 220px; padding: 6px; }
+.dt-subject { font-size: 14px; font-weight: 700; margin-bottom: 8px; word-break: break-word; }
+.dt-meta { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; font-size: 12px; }
+.dt-meta dt { color: var(--muted); }
+.dt-meta dd { margin: 0; word-break: break-all; }
+.dt-body pre.dt-body, pre.dt-body { margin: 10px 0 0; padding: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
+.dt-note { font-size: 12px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+a.link { color: var(--accent); cursor: pointer; text-decoration: none; }
+a.link:hover { text-decoration: underline; }
+.err { color: var(--danger); font-size: 12px; white-space: pre-wrap; }
+.dt-files-head { font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 8px 6px; }
+.dt-file { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.dt-file:hover { background: var(--hover); }
+.dt-file .name { flex: none; }
+.dt-file .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; }
+.kind { flex: none; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 6px; font: 600 11px var(--mono); color: #fff; background: var(--muted); }
+.k-added, .k-untracked { background: #2bb673; }
+.k-modified { background: #7464f0; }
+.k-deleted { background: #e5536b; }
+.k-renamed, .k-copied { background: #3fa9f5; }
+.k-conflicted { background: #e0b030; }
+
+/* 重ねて出すダイアログと差分の表示 */
+.overlay { position: fixed; inset: 0; background: rgba(40, 30, 80, .35); backdrop-filter: blur(2px); z-index: 50; display: flex; align-items: center; justify-content: center; }
+.modal { background: var(--bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-pop); animation: pop-in .16s ease-out; }
+.viewer { width: 94vw; height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.viewer header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.viewer header .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer header .sub { flex: 1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer .content { flex: 1; overflow: auto; font: 12px/1.5 var(--mono); }
+.viewer .note { padding: 16px; font-family: inherit; color: var(--muted); }
+table.diff { border-collapse: collapse; width: 100%; table-layout: fixed; }
+table.diff td { padding: 0 6px; white-space: pre-wrap; word-break: break-all; vertical-align: top; }
+table.diff td.ln { width: 52px; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); }
+table.diff td.code.l { border-right: 1px solid var(--border); }
+table.diff td.add { background: rgba(46, 160, 67, .2); }
+table.diff td.del { background: rgba(248, 81, 73, .2); }
+table.diff td.none { background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(116, 100, 240, .06) 4px 8px); }
+table.diff tr.skip td { color: var(--muted); background: var(--side-bg); text-align: center; }

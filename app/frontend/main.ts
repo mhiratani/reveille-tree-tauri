@@ -3,20 +3,19 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import type { CommitPage } from '../../bindings/CommitPage';
-import type { GitError } from '../../bindings/GitError';
 import type { Head } from '../../bindings/Head';
 import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
+import { closeDetails, isOpen, type Selection, setupResizer, showDetails } from './details';
+import { $, baseName, errorText, formatTime, h, toast } from './ui';
 
 const PAGE = 300;
 const ROW_H = 24;
 const COL_W = 16;
 /** グラフの色の並び。番号が並びの数を超えたら最初に戻る(画面 設計書 §2.1) */
 const COLORS = ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8', '#e0b030', '#14b8a6'];
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------- 保存する状態 ----------
 
@@ -32,28 +31,9 @@ let rows: Row[] = [];
 let cursor: string | null = null;
 let branch = '';
 let loading = 0;
-
-function errorText(e: unknown): string {
-	const g = e as GitError;
-	switch (g?.kind) {
-		case 'gitNotFound': return 'Git が見つかりません。Git をインストールしてください。';
-		case 'unsupportedGitVersion': return `Git ${g.found} は古すぎます。2.40 以降にしてください。`;
-		case 'notARepository': return 'Git のリポジトリではありません。';
-		case 'failed': case 'conflict': return g.stderr;
-		case 'parse': case 'io': return g.detail;
-		default: return String(e);
-	}
-}
-
-function toast(text: string, error = false) {
-	const el = document.createElement('div');
-	el.className = 'toast' + (error ? ' error' : '');
-	el.textContent = text;
-	$('toasts').append(el);
-	setTimeout(() => el.remove(), error ? 8000 : 3000);
-}
-
-const baseName = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? p;
+/** 選んでいる行(コミットのハッシュ、'*' は未コミットの変更、'stash@{n}' はスタッシュ)と、Ctrl+クリックで比べる相手 */
+let selected: string | null = null;
+let compareWith: string | null = null;
 
 // ---------- サイドバー ----------
 
@@ -167,6 +147,7 @@ async function loadHistory(more: boolean) {
 	renderTopbar();
 	renderBranchSelect();
 	renderRows();
+	if (!more) refreshDetails();
 }
 
 function refLabels(hash: string): HTMLElement[] {
@@ -183,12 +164,6 @@ function refLabels(hash: string): HTMLElement[] {
 	if (saved.showRemotes) for (const r of refs.remoteBranches) if (r.hash === hash && r.name !== 'HEAD') pill(`${r.remote}/${r.name}`, 'remote');
 	for (const t of refs.tags) if (t.hash === hash) pill(t.name, 'tag');
 	return out;
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-function formatTime(sec: number): string {
-	const d = new Date(sec * 1000);
-	return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function renderRows() {
@@ -236,14 +211,106 @@ function renderRows() {
 			hash.textContent = item.stash.hash.slice(0, 8);
 			hash.title = item.stash.hash;
 		}
-		el.addEventListener('click', () => {
-			box.querySelector('.row.selected')?.classList.remove('selected');
-			el.classList.add('selected');
+		const key = rowKey(row);
+		el.dataset.key = key;
+		if (key === selected || key === compareWith) el.classList.add('selected');
+		el.addEventListener('click', ev => {
+			if (ev.ctrlKey && selected && selected !== key) compare(key);
+			else select(key);
 		});
 		frag.append(el);
 	}
 	box.append(frag);
 	drawGraph(svg, headHash);
+}
+
+// ---------- 選択と詳細 ----------
+
+function rowKey(row: Row): string {
+	const item = row.item;
+	return item.kind === 'commit' ? item.commit.hash : item.kind === 'stash' ? `stash@{${item.stash.index}}` : '*';
+}
+
+const detailsHost = {
+	repo: () => repo?.root ?? null,
+	select: (hash: string) => select(hash, true),
+	refLabels,
+};
+
+function headHash(): string | null {
+	const head = refs?.head;
+	if (!head) return null;
+	if (head.kind === 'detached') return head.hash;
+	if (head.kind === 'branch') return refs!.branches.find(b => b.name === head.name)?.hash ?? null;
+	return null;
+}
+
+function selectionFor(key: string): Selection | null {
+	const row = rows.find(r => rowKey(r) === key);
+	if (!row) return null;
+	const item = row.item;
+	if (item.kind === 'commit') return { kind: 'commit', hash: item.commit.hash };
+	if (item.kind === 'stash') return { kind: 'stash', stash: item.stash };
+	return { kind: 'working', head: headHash() };
+}
+
+function markSelected(scroll: boolean) {
+	for (const e of $('rows').querySelectorAll<HTMLElement>('.row')) {
+		const on = e.dataset.key === selected || e.dataset.key === compareWith;
+		e.classList.toggle('selected', on);
+		if (on && scroll && e.dataset.key === selected) e.scrollIntoView({ block: 'nearest' });
+	}
+}
+
+function select(key: string, scroll = false) {
+	const sel = selectionFor(key);
+	if (!sel) { toast('そのコミットはまだ読み込まれていません'); return; }
+	selected = key;
+	compareWith = null;
+	markSelected(scroll);
+	showDetails(detailsHost, sel);
+}
+
+/** 選んでいる行と、Ctrl+クリックした行を比べる。下の行(古い方)を変更前にする */
+function compare(key: string) {
+	const ia = rows.findIndex(r => rowKey(r) === selected);
+	const ib = rows.findIndex(r => rowKey(r) === key);
+	if (ia < 0 || ib < 0) return;
+	const [older, newer] = ia > ib ? [rows[ia], rows[ib]] : [rows[ib], rows[ia]];
+	const rev = (r: Row) => r.item.kind === 'commit' ? r.item.commit.hash : r.item.kind === 'stash' ? r.item.stash.hash : null;
+	const label = (r: Row) => r.item.kind === 'commit' ? r.item.commit.hash.slice(0, 8) : r.item.kind === 'stash' ? `stash@{${r.item.stash.index}}` : '作業中のファイル';
+	const from = rev(older);
+	if (!from) return;
+	compareWith = key;
+	markSelected(false);
+	showDetails(detailsHost, { kind: 'compare', from, to: rev(newer), fromLabel: label(older), toLabel: label(newer) });
+}
+
+function unselect() {
+	selected = null;
+	compareWith = null;
+	markSelected(false);
+	closeDetails();
+}
+
+/** 再読み込みのあと、選んでいた行がまだあれば詳細を読み直す */
+function refreshDetails() {
+	if (!selected || !isOpen()) return;
+	if (!rows.some(r => rowKey(r) === selected)) { unselect(); return; }
+	if (compareWith) {
+		const other = compareWith;
+		if (rows.some(r => rowKey(r) === other)) compare(other); else select(selected);
+	} else {
+		select(selected);
+	}
+}
+
+/** 上下の矢印キーで隣の行を選ぶ */
+function moveSelection(delta: number) {
+	if (!rows.length) return;
+	const i = selected ? rows.findIndex(r => rowKey(r) === selected) : -1;
+	const next = rows[Math.min(rows.length - 1, Math.max(0, i < 0 ? 0 : i + delta))];
+	select(rowKey(next), true);
 }
 
 /** 各行の丸と、次の行への線を描く(画面 設計書 §2.1) */
@@ -299,6 +366,7 @@ async function openRepo(path: string) {
 	saved.current = repo.root;
 	save();
 	branch = '';
+	unselect();
 	renderRepos();
 	renderTopbar();
 	$('history').scrollTop = 0;
@@ -307,6 +375,7 @@ async function openRepo(path: string) {
 }
 
 function closeRepo() {
+	unselect();
 	repo = null;
 	refs = null;
 	rows = [];
@@ -351,13 +420,19 @@ $<HTMLSelectElement>('branchSelect').addEventListener('change', ev => {
 });
 document.addEventListener('keydown', ev => {
 	if (ev.ctrlKey && ev.key.toLowerCase() === 'b') { ev.preventDefault(); setSidebar(!saved.sidebar); }
-	if (ev.key === 'F5') { ev.preventDefault(); loadHistory(false); }
+	if (ev.key === 'F5' || (ev.ctrlKey && ev.key.toLowerCase() === 'r')) { ev.preventDefault(); loadHistory(false); }
+	if (document.querySelector('.overlay') || (ev.target as HTMLElement).closest('input, select, textarea')) return;
+	if (ev.key === 'Escape') unselect();
+	if (ev.key === 'ArrowDown') { ev.preventDefault(); moveSelection(1); }
+	if (ev.key === 'ArrowUp') { ev.preventDefault(); moveSelection(-1); }
 });
 listen<string>('repo-changed', ev => {
 	if (repo && ev.payload === repo.root) loadHistory(false);
 });
 
 setSidebar(saved.sidebar);
+setupResizer();
+$('dtClose').addEventListener('click', unselect);
 renderRemoteToggle();
 renderRepos();
 renderTopbar();

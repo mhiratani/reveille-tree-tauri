@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use revitree_git::{
-    AddTag, ArchiveFormat, CherryPick, CommitDetails, CommitPage, ConfigScope, CreateBranch, FileChange, FileContent, GitError, LocalGit, LogQuery, Merge, PushBranch, Pull, Refs,
+    AddTag, ArchiveFormat, CherryPick, CommitDetails, CommitPage, FileDiff, ConfigScope, CreateBranch, FileChange, FileContent, GitError, LocalGit, LogQuery, Merge, PushBranch, Pull, Refs,
     RepoInfo, ResetMode, Stash, TagDetails, UserConfig,
 };
 use tauri::State;
@@ -56,6 +56,11 @@ pub fn compare(s: State<Git>, repo: String, from: String, to: Option<String>) ->
 #[tauri::command(async)]
 pub fn file_at(s: State<Git>, repo: String, rev: Option<String>, path: String) -> Result<FileContent, GitError> {
     revitree_git::file_at(git(&s)?, Path::new(&repo), rev.as_deref(), &path)
+}
+
+#[tauri::command(async)]
+pub fn file_diff(s: State<Git>, repo: String, from: Option<String>, to: Option<String>, path: String, old_path: Option<String>, context: u32) -> Result<FileDiff, GitError> {
+    revitree_git::file_diff(git(&s)?, Path::new(&repo), from.as_deref(), to.as_deref(), &path, old_path.as_deref(), context)
 }
 
 #[tauri::command(async)]
