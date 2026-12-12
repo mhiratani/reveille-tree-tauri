@@ -652,7 +652,7 @@ function drawGraph(svg: SVGSVGElement, headHash: string | undefined) {
 		const hollow = item.kind !== 'commit' || item.commit.hash === headHash;
 		c.setAttribute('cx', String(x(g.column)));
 		c.setAttribute('cy', String(y(i)));
-		c.setAttribute('r', item.kind === 'commit' ? '5' : '3.5');
+		c.setAttribute('r', item.kind === 'commit' ? '4' : '3');
 		c.setAttribute('stroke', color(g.color));
 		c.setAttribute('stroke-width', '1.5');
 		c.setAttribute('fill', hollow ? 'var(--bg)' : color(g.color));
