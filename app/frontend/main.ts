@@ -377,8 +377,9 @@ function renderRows() {
 			if (c.parents.length > 1) el.classList.add('merge');
 			desc.append(...refLabels(c.hash, color), h('span', 'subject', c.subject));
 			desc.title = c.subject;
-			date.textContent = showTime(c.authorTime);
-			date.title = formatTime(c.authorTime);
+			const time = setting<string>('date.type') === 'commit' ? c.commitTime : c.authorTime;
+			date.textContent = showTime(time);
+			date.title = formatTime(time);
 			author.textContent = c.authorName;
 			author.title = c.authorEmail;
 			hash.textContent = c.hash.slice(0, 8);

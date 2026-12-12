@@ -16,6 +16,8 @@ export const APP_SETTINGS: AppSection[] = [
 	{ id: 'general', title: '一般', items: [
 		{ type: 'select', key: 'theme', label: 'テーマ', hint: 'ボトムバーの太陽・月のボタンでも切り替えられる', def: 'system', options: [['system', 'OS に合わせる'], ['light', 'ライト'], ['dark', 'ダーク']] },
 		{ type: 'select', key: 'date.format', label: '日付の形式', hint: '履歴の Date の列の出し方', def: 'datetime', options: [['datetime', '日付と時刻(2026/12/12 09:30)'], ['date', '日付だけ(2026/12/12)'], ['relative', 'いまからの時間(3時間前)']] },
+		{ type: 'select', key: 'date.type', label: '表示する日付', def: 'author', options: [['author', '作成した日時'], ['commit', 'コミットした日時']] },
+		{ type: 'select', key: 'details.fileView', label: '詳細のファイルの表示', hint: '詳細の右のボタンで、その場で切り替えられる', def: 'last', options: [['last', '前回の表示'], ['tree', 'ツリー'], ['list', '一覧']] },
 		{ type: 'font', key: 'font.ui', label: '画面のフォント', hint: '空なら Segoe UI / Yu Gothic UI', def: '', mono: false },
 		{ type: 'font', key: 'font.mono', label: '等幅フォント', hint: 'ハッシュと差分に使う。空なら Consolas', def: '', mono: true },
 	] },
@@ -35,6 +37,10 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'boolean', key: 'dialog.createBranch.checkout', label: 'ブランチを作ったあとチェックアウトする', def: true },
 		{ type: 'boolean', key: 'dialog.stash.includeUntracked', label: 'スタッシュに未追跡のファイルも含める', def: true },
 		{ type: 'boolean', key: 'dialog.deleteBranch.force', label: 'マージされていないブランチも削除する', def: false },
+		{ type: 'select', key: 'dialog.addTag.type', label: 'タグの種類', def: 'annotated', options: [['annotated', '注釈付き'], ['light', '軽量']] },
+		{ type: 'select', key: 'dialog.squashMessage', label: 'マージ・プルでスカッシュしたときのメッセージ', def: 'default', options: [['default', '「Merge branch …」'], ['gitSquashMsg', '取り込んだコミットのメッセージの一覧']] },
+		{ type: 'select', key: 'dialog.reset.mode', label: 'リセットの戻し方', def: 'mixed', options: [['soft', 'ソフト(変更はインデックスに残す)'], ['mixed', 'ミックス(変更は作業中のファイルに残す)'], ['hard', 'ハード(変更をすべて捨てる)']] },
+		{ type: 'select', key: 'dialog.discard.mode', label: '未コミットの変更の取り消し方', def: 'mixed', options: [['mixed', 'ステージだけ取り消す'], ['hard', 'すべて捨てる']] },
 	] },
 ];
 

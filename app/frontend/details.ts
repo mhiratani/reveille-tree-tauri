@@ -54,6 +54,8 @@ let token = 0;
 /** いま詳細に出している(または読み込んでいる)ものの印 */
 let shownKey = '';
 let view: 'tree' | 'list' = localStorage.getItem('revitree.fileView') === 'tree' ? 'tree' : 'list';
+/** 表示を切り替えて、ボタンの状態も合わせる(setupDetails で決まる) */
+let setView: (v: 'tree' | 'list') => void = () => { };
 let current: { list: FileChange[]; base: DiffBase } | null = null;
 
 interface DiffBase { repo: string; from: string | null; to: string | null; label: string }
@@ -71,7 +73,7 @@ export function setupDetails(h0: DetailsHost) {
 	host = h0;
 	const treeBtn = sideButton(ICON.tree, 'ツリーで表示', () => setView('tree'));
 	const listBtn = sideButton(ICON.list, '一覧で表示', () => setView('list'));
-	const setView = (v: 'tree' | 'list') => {
+	setView = (v: 'tree' | 'list') => {
 		view = v;
 		localStorage.setItem('revitree.fileView', v);
 		treeBtn.classList.toggle('on', v === 'tree');
@@ -135,7 +137,12 @@ export async function showDetails(sel: Selection) {
 	const key = JSON.stringify(sel);
 	const same = key === shownKey;
 	shownKey = key;
-	if (!same) showLoading();
+	if (!same) {
+		// 設定で表示を決めていれば、別の行を開くたびにその表示から始める
+		const pref = setting<string>('details.fileView');
+		if ((pref === 'tree' || pref === 'list') && pref !== view) setView(pref);
+		showLoading();
+	}
 	const timer = same ? setTimeout(() => { if (my === token) showLoading(); }, 300) : 0;
 	try {
 		switch (sel.kind) {

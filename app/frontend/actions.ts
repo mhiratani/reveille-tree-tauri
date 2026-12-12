@@ -67,7 +67,7 @@ async function copy(text: string, what: string) {
 const mergeFields = (): Field[] => [
 	{ kind: 'check', key: 'noFastForward', label: '早送りしない(必ずマージコミットを作る)', value: setting<boolean>('dialog.merge.noFastForward') },
 	{ kind: 'check', key: 'squash', label: 'スカッシュする(1つのコミットにまとめる)' },
-	{ kind: 'select', key: 'squashMessage', label: 'スカッシュしたときのメッセージ', options: [['default', '「Merge branch …」'], ['gitSquashMsg', '取り込んだコミットのメッセージの一覧']], value: 'default' },
+	{ kind: 'select', key: 'squashMessage', label: 'スカッシュしたときのメッセージ', options: [['default', '「Merge branch …」'], ['gitSquashMsg', '取り込んだコミットのメッセージの一覧']], value: setting<string>('dialog.squashMessage') },
 ];
 
 function mergeDialog(target: string, label: string) {
@@ -116,7 +116,7 @@ function addTagDialog(at: string, label: string) {
 		message: `${label} にタグを付けます。`,
 		fields: [
 			{ kind: 'text', key: 'name', label: 'タグ名', required: true },
-			{ kind: 'select', key: 'type', label: '種類', options: [['annotated', '注釈付き(作成者・日時・メッセージを残す)'], ['light', '軽量(名前だけ)']], value: 'annotated' },
+			{ kind: 'select', key: 'type', label: '種類', options: [['annotated', '注釈付き(作成者・日時・メッセージを残す)'], ['light', '軽量(名前だけ)']], value: setting<string>('dialog.addTag.type') },
 			{ kind: 'text', key: 'message', label: 'メッセージ(注釈付きのとき)', multiline: true },
 			...(remotes().length ? [{ kind: 'checks', key: 'pushTo', label: '付けたあとプッシュするリモート', options: remoteOptions() } as Field] : []),
 			{ kind: 'check', key: 'force', label: '同じ名前のタグがあれば置き換える' },
@@ -176,7 +176,7 @@ export function commitMenu(ev: MouseEvent, c: Commit) {
 		'separator',
 		{ label: 'ここまで戻す(リセット)…', danger: true, run: () => formDialog({
 			title: 'リセット', message: `${current()} を ${label} まで戻します。`,
-			fields: [{ kind: 'select', key: 'mode', label: '戻し方', options: [['soft', 'ソフト(変更はインデックスに残す)'], ['mixed', 'ミックス(変更は作業中のファイルに残す)'], ['hard', 'ハード(変更をすべて捨てる)']], value: 'mixed' }],
+			fields: [{ kind: 'select', key: 'mode', label: '戻し方', options: [['soft', 'ソフト(変更はインデックスに残す)'], ['mixed', 'ミックス(変更は作業中のファイルに残す)'], ['hard', 'ハード(変更をすべて捨てる)']], value: setting<string>('dialog.reset.mode') }],
 			okLabel: 'リセットする', danger: true,
 			run: v => git('reset', { to: c.hash, mode: v.mode }, `${label} までリセットしました`),
 		}) },
@@ -330,7 +330,7 @@ export function workingMenu(ev: MouseEvent) {
 			run: v => git('stash_push', { message: v.message, includeUntracked: v.includeUntracked }, 'スタッシュしました') }) },
 		'separator',
 		{ label: '変更を取り消す…', danger: true, run: () => formDialog({ title: '未コミットの変更を取り消す', danger: true,
-			fields: [{ kind: 'select', key: 'mode', label: '取り消し方', options: [['mixed', 'ステージだけ取り消す(作業中のファイルは残す)'], ['hard', 'すべて捨てる(作業中のファイルも HEAD に戻す)']], value: 'mixed' }],
+			fields: [{ kind: 'select', key: 'mode', label: '取り消し方', options: [['mixed', 'ステージだけ取り消す(作業中のファイルは残す)'], ['hard', 'すべて捨てる(作業中のファイルも HEAD に戻す)']], value: setting<string>('dialog.discard.mode') }],
 			okLabel: '取り消す',
 			run: v => git('reset', { to: 'HEAD', mode: v.mode }, '変更を取り消しました') }) },
 		{ label: '未追跡のファイルを削除…', danger: true, run: () => formDialog({ title: '未追跡のファイルを削除', message: 'Git が追跡していないファイルを削除します。元に戻せません。', danger: true,
