@@ -41,6 +41,8 @@ let repo: RepoInfo | null = null;
 let refs: Refs | null = null;
 let rows: Row[] = [];
 let cursor: string | null = null;
+/** 続きの履歴があるか。一番下までスクロールしたら読み込む(FR-HS-07) */
+let hasMore = false;
 /** 履歴を絞り込んでいるブランチ(FR-HS-05)。空ならすべて */
 let branches: string[] = [];
 let loading = 0;
@@ -304,7 +306,6 @@ function setBusy(busy: boolean) {
 	$('progress').hidden = !busy;
 	$('refreshBtn').classList.toggle('working', busy);
 	$('initialLoading').hidden = !(busy && rows.length === 0);
-	$<HTMLButtonElement>('moreBtn').disabled = busy;
 }
 
 async function loadHistory(more: boolean) {
@@ -321,9 +322,10 @@ async function loadHistory(more: boolean) {
 		refs = nextRefs;
 		rows = base.concat(page.rows);
 		cursor = page.cursor;
-		$('more').hidden = !page.hasMore;
+		hasMore = page.hasMore;
 	} catch (e) {
-		if (token === loading) toast(errorText(e), true);
+		// 失敗したら続きは読みに行かない(スクロールのたびに同じ失敗を繰り返さない)
+		if (token === loading) { hasMore = false; toast(errorText(e), true); }
 	}
 	if (token !== loading) return;
 	setBusy(false);
@@ -331,6 +333,13 @@ async function loadHistory(more: boolean) {
 	renderBranchFilter();
 	renderRows();
 	if (!more) refreshDetails();
+	loadMoreIfNeeded();
+}
+
+/** 下の端に近づいたら続きを読み込む。読み込んだ行が画面に収まってスクロールできないときも続けて読む */
+function loadMoreIfNeeded() {
+	const el = $('history');
+	if (hasMore && $('progress').hidden && el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_H * 4) loadHistory(true);
 }
 
 const REF_ICON = {
@@ -749,7 +758,7 @@ function closeRepo() {
 	renderTopbar();
 	renderBranchFilter();
 	renderRows();
-	$('more').hidden = true;
+	hasMore = false;
 }
 
 async function fetchAll() {
@@ -777,12 +786,8 @@ $('emptyAddBtn').addEventListener('click', addRepo);
 $('sidebarToggle').addEventListener('click', () => setSidebar(!saved.sidebar));
 $('refreshBtn').addEventListener('click', () => loadHistory(false));
 $('fetchBtn').addEventListener('click', fetchAll);
-$('moreBtn').addEventListener('click', () => loadHistory(true));
 // 一番下までスクロールしたら続きを読み込む(FR-HS-07)
-$('history').addEventListener('scroll', () => {
-	const el = $('history');
-	if (!$('more').hidden && $('progress').hidden && el.scrollTop + el.clientHeight >= el.scrollHeight - ROW_H * 4) loadHistory(true);
-});
+$('history').addEventListener('scroll', loadMoreIfNeeded);
 $('remoteToggle').addEventListener('click', () => {
 	if (!repo) return;
 	const root = repo.root;

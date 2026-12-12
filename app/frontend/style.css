@@ -180,8 +180,6 @@ select:focus { outline: none; border-color: var(--accent); }
 .ref.head { border-color: var(--c); }
 .ref.head .ref-name { font-weight: 700; }
 .head-mark { flex: none; width: 11px; height: 11px; margin-right: 5px; border: 2px solid var(--c); border-radius: 50%; }
-#more { padding: 10px; text-align: center; }
-#more[hidden] { display: none; }
 
 /* ボトムバー:表示の切り替えと、リポジトリ全体への操作 */
 #bottombar { display: flex; align-items: center; gap: 4px; padding: 4px 10px; background: var(--bar-bg); border-top: 1px solid var(--border); }
