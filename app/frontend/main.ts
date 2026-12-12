@@ -187,9 +187,10 @@ function renderRows() {
 		: refs?.head.kind === 'detached' ? refs.head.hash : undefined;
 
 	const frag = document.createDocumentFragment();
-	for (const row of rows) {
+	rows.forEach((row, i) => {
 		const el = document.createElement('div');
-		el.className = 'row';
+		// 1行おきに薄く色を付ける。詳細を間に挟んでも縞がずれないよう、番号で決める
+		el.className = i % 2 ? 'row stripe' : 'row';
 		const cells = ['c-graph', 'c-desc', 'c-date', 'c-author', 'c-hash'].map(c => {
 			const d = document.createElement('div');
 			d.className = c;
@@ -230,7 +231,7 @@ function renderRows() {
 			else select(key);
 		});
 		frag.append(el);
-	}
+	});
 	box.append(frag);
 	drawGraph(svg, headHash);
 }
