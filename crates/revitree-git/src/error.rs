@@ -22,4 +22,12 @@ pub enum GitError {
     Io { detail: String },
     #[error("差分エディタが設定されていない")]
     DiffToolNotConfigured,
+    #[error("SSH でつながらない: {detail}")]
+    SshFailed { detail: String },
+    #[error("SSH 先に git が無い")]
+    RemoteGitNotFound,
+    #[error("SSH 先のリポジトリでは行えない")]
+    NotSupportedOverSsh,
+    #[error("入力が正しくない: {detail}")]
+    InvalidInput { detail: String },
 }

@@ -19,6 +19,8 @@ let host: ActionHost;
 export function setupActions(h0: ActionHost) { host = h0; }
 
 const short = (hash: string) => hash.slice(0, 8);
+/** SSH 先のリポジトリか。保存先がこの PC になるアーカイブは書き出せない */
+const remoteRepo = () => !!host.repo()?.startsWith('ssh://');
 
 /** 現在のブランチの名前。HEAD が切り離されていれば「HEAD」 */
 function current(): string {
@@ -218,7 +220,7 @@ export function branchMenu(ev: MouseEvent, name: string) {
 			okLabel: 'プッシュする',
 			run: v => git('push_branch', { args: { name, remotes: v.remotes, setUpstream: v.setUpstream, force: v.force } }, `${name} をプッシュしました`),
 		}) },
-		{ label: 'アーカイブに書き出す…', run: () => archiveDialog(name, name) },
+		{ label: 'アーカイブに書き出す…', disabled: remoteRepo(), run: () => archiveDialog(name, name) },
 		'separator',
 		{ label: '名前をコピー', run: () => copy(name, 'ブランチ名') },
 	];
@@ -261,7 +263,7 @@ export function tagMenu(ev: MouseEvent, name: string, annotated: boolean) {
 			title: 'タグをプッシュ', fields: [{ kind: 'checks', key: 'remotes', label: 'プッシュ先', options: remoteOptions(), value: remotes().slice(0, 1) }], okLabel: 'プッシュする',
 			run: v => git('push_tag', { name, remotes: v.remotes }, `タグ ${name} をプッシュしました`),
 		}) },
-		{ label: 'アーカイブに書き出す…', run: () => archiveDialog(name, name) },
+		{ label: 'アーカイブに書き出す…', disabled: remoteRepo(), run: () => archiveDialog(name, name) },
 		'separator',
 		{ label: '削除…', danger: true, run: () => formDialog({
 			title: 'タグを削除', message: `タグ ${name} を削除します。`, danger: true,

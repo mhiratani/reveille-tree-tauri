@@ -23,6 +23,11 @@ fn relevant(path: &Path) -> bool {
 
 #[tauri::command]
 pub fn watch_repo(app: AppHandle, state: State<RepoWatcher>, path: String) -> Result<(), String> {
+    // SSH 先のフォルダは監視できない。前のリポジトリの監視だけ止める
+    if revitree_git::parse_ssh_repo(&path).is_some() {
+        *state.0.lock().map_err(|e| e.to_string())? = None;
+        return Ok(());
+    }
     let (tx, rx) = mpsc::channel::<()>();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(event) = res {

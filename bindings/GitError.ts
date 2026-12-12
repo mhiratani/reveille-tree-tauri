@@ -3,4 +3,4 @@
 /**
  * Git の操作の失敗(設計書 §2.5)
  */
-export type GitError = { "kind": "gitNotFound" } | { "kind": "unsupportedGitVersion", found: string, } | { "kind": "notARepository" } | { "kind": "failed", code: number | null, stderr: string, } | { "kind": "conflict", stderr: string, } | { "kind": "parse", detail: string, } | { "kind": "io", detail: string, } | { "kind": "diffToolNotConfigured" };
+export type GitError = { "kind": "gitNotFound" } | { "kind": "unsupportedGitVersion", found: string, } | { "kind": "notARepository" } | { "kind": "failed", code: number | null, stderr: string, } | { "kind": "conflict", stderr: string, } | { "kind": "parse", detail: string, } | { "kind": "io", detail: string, } | { "kind": "diffToolNotConfigured" } | { "kind": "sshFailed", detail: string, } | { "kind": "remoteGitNotFound" } | { "kind": "notSupportedOverSsh" } | { "kind": "invalidInput", detail: string, };

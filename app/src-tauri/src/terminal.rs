@@ -1,42 +1,112 @@
 //! リポジトリのフォルダでターミナルを開く(FR-RP-08)。
-//! Windows Terminal があればその PowerShell のタブで、無ければ PowerShell のウィンドウを単独で開く
+//! Windows Terminal があればその PowerShell のタブで、無ければ PowerShell のウィンドウを単独で開く。
+//! SSH 先のリポジトリなら、そのターミナルから ssh でつなぎ、リモートのフォルダでログインシェルを開く
 
 use std::path::Path;
 use std::process::Command;
 
+use revitree_git::{cd_target, parse_ssh_repo, ssh_args};
+use tauri::State;
+
+use crate::commands::Git;
+
 #[tauri::command]
-pub fn open_terminal(repo: String) -> Result<(), String> {
+pub fn open_terminal(s: State<Git>, repo: String) -> Result<(), String> {
     if !cfg!(windows) {
         return Err("ターミナルを開く機能は、いまは Windows だけに対応しています".into());
     }
-    if !Path::new(&repo).is_dir() {
-        return Err(format!("フォルダがありません: {}", repo));
-    }
-    // パスはスクリプトに埋めて -EncodedCommand で渡す。コマンドラインに置かないので、記号や空白を含むパスでも解釈されない
-    let script = format!("Set-Location -LiteralPath '{}'", repo.replace('\'', "''"));
+    let (script, cwd) = match parse_ssh_repo(&repo) {
+        Some((id, path)) => {
+            let host = s.host(id).map_err(|e| e.to_string())?;
+            // 入力を求めてよい(パスワードやパスフレーズを打てる)ので、BatchMode は付けない
+            let remote = format!("cd {} && exec \"$SHELL\" -l", cd_target(path));
+            let mut args = vec!["ssh".to_string(), "-t".to_string()];
+            args.extend(ssh_args(&host, false));
+            args.push(remote);
+            (command_script(&args.iter().map(|a| arg_quote(a)).collect::<Vec<_>>().join(" ")), None)
+        }
+        None => {
+            if !Path::new(&repo).is_dir() {
+                return Err(format!("フォルダがありません: {}", repo));
+            }
+            (format!("Set-Location -LiteralPath {}", ps_quote(&repo)), Some(repo.as_str()))
+        }
+    };
+    // スクリプトは -EncodedCommand で渡す。コマンドラインに置かないので、記号や空白を含むパスでも解釈されない
     let encoded = encode_powershell(&script);
     let ps_args = ["-NoLogo", "-NoExit", "-EncodedCommand", encoded.as_str()];
-    let wt = Command::new("wt.exe").args(["--title", "ReViTree", "powershell.exe"]).args(ps_args).current_dir(&repo).spawn();
-    if wt.is_ok() {
+    let mut wt = Command::new("wt.exe");
+    wt.args(["--title", "ReViTree", "powershell.exe"]).args(ps_args);
+    if let Some(dir) = cwd {
+        wt.current_dir(dir);
+    }
+    if wt.spawn().is_ok() {
         return Ok(());
     }
-    open_console(&repo, &encoded).map_err(|e| format!("ターミナルを開けませんでした: {}", e))
+    open_console(cwd, &encoded).map_err(|e| format!("ターミナルを開けませんでした: {}", e))
+}
+
+/// コマンドラインを cmd.exe の遅延展開(!VAR!)で実行するスクリプト。
+/// 展開した結果の & | < > ^ % は解釈されないので、パスやホスト名の記号がコマンドとして動かない
+fn command_script(command_line: &str) -> String {
+    format!("[Environment]::SetEnvironmentVariable('REVITREE_CMD', {})\n& cmd.exe /d /v:on /c '!REVITREE_CMD!'", ps_quote(command_line))
 }
 
 #[cfg(windows)]
-fn open_console(repo: &str, encoded: &str) -> std::io::Result<()> {
+fn open_console(cwd: Option<&str>, encoded: &str) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     // Base64 は cmd.exe にとって特別な記号を含まないので、そのまま start へ渡せる
-    Command::new("cmd.exe")
-        .raw_arg(format!("/d /c start \"ReViTree\" powershell.exe -NoLogo -NoExit -EncodedCommand {}", encoded))
-        .current_dir(repo)
-        .spawn()
-        .map(|_| ())
+    let mut cmd = Command::new("cmd.exe");
+    cmd.raw_arg(format!("/d /c start \"ReViTree\" powershell.exe -NoLogo -NoExit -EncodedCommand {}", encoded));
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    cmd.spawn().map(|_| ())
 }
 
 #[cfg(not(windows))]
-fn open_console(_repo: &str, _encoded: &str) -> std::io::Result<()> {
+fn open_console(_cwd: Option<&str>, _encoded: &str) -> std::io::Result<()> {
     Err(std::io::Error::other("Windows だけに対応"))
+}
+
+/// PowerShell の単一引用符の文字列。' と、PowerShell が同じく引用符とみなす ‘ ’ ‚ ‛ は2つ重ねる
+fn ps_quote(s: &str) -> String {
+    let mut out = String::from("'");
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
+
+/// Windows のコマンドラインの1引数(CRT の解釈の規則)。空白か " を含むときだけ引用符で囲む
+fn arg_quote(s: &str) -> String {
+    if !s.is_empty() && !s.contains(|c: char| c.is_whitespace() || c == '"') {
+        return s.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0;
+    for c in s.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
 }
 
 /// powershell.exe の -EncodedCommand に渡す形(UTF-16LE の Base64)にする
@@ -78,5 +148,15 @@ mod tests {
     fn powershell_の形() {
         // "a" は UTF-16LE で 61 00
         assert_eq!(encode_powershell("a"), "YQA=");
+    }
+
+    #[test]
+    fn 引用符() {
+        assert_eq!(ps_quote("C:\\it's"), "'C:\\it''s'");
+        assert_eq!(ps_quote("a\u{2019}b"), "'a\u{2019}\u{2019}b'");
+        assert_eq!(arg_quote("me@srv"), "me@srv");
+        assert_eq!(arg_quote("cd '/a b' && exec \"$SHELL\" -l"), "\"cd '/a b' && exec \\\"$SHELL\\\" -l\"");
+        assert_eq!(arg_quote("C:\\a b\\"), "\"C:\\a b\\\\\"");
+        assert_eq!(arg_quote(""), "\"\"");
     }
 }

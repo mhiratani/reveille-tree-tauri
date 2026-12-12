@@ -7,7 +7,9 @@ import type { Head } from '../../bindings/Head';
 import type { LogQuery } from '../../bindings/LogQuery';
 import type { Refs } from '../../bindings/Refs';
 import type { RepoInfo } from '../../bindings/RepoInfo';
+import type { SshHost } from '../../bindings/SshHost';
 import type { Row } from '../../bindings/Row';
+import { ICON_FOLDER, ICON_SERVER, openAddRepoDialog } from './addRepoDialog';
 import { showMenu } from './menu';
 import { branchMenu, commitMenu, remoteBranchMenu, setupActions, stashMenu, tagMenu, workingMenu } from './actions';
 import { filterLabel, openBranchDialog } from './branchDialog';
@@ -25,8 +27,8 @@ const COLORS = ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8'
 /** 一覧のリポジトリ。`name` は利用者が付けた表示名(無ければフォルダ名) */
 interface RepoEntry { path: string; name?: string; pinned?: boolean }
 /** `hideRemotes` はリモートブランチを隠しているリポジトリ。表示の切り替えはリポジトリごとに覚える */
-interface Saved { repos: RepoEntry[]; current: string | null; hideRemotes: string[]; sidebar: boolean; sideWidth: number }
-const saved: Saved = { repos: [], current: null, hideRemotes: [], sidebar: true, sideWidth: 0, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
+interface Saved { repos: RepoEntry[]; hosts: SshHost[]; current: string | null; hideRemotes: string[]; sidebar: boolean; sideWidth: number }
+const saved: Saved = { repos: [], hosts: [], current: null, hideRemotes: [], sidebar: true, sideWidth: 0, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
 // 以前はパスの文字列だけを保存していた
 saved.repos = saved.repos.map(r => typeof r === 'string' ? { path: r } : r);
 const showRemotes = () => !!repo && !saved.hideRemotes.includes(repo.root);
@@ -50,7 +52,7 @@ function renderRepos() {
 	const list = $('repoList');
 	list.replaceChildren();
 	if (!saved.repos.length) {
-		list.append(h('div', 'empty', 'リポジトリが登録されていません。上の「＋ フォルダ」から追加してください。'));
+		list.append(h('div', 'empty', 'リポジトリが登録されていません。上の ＋ から追加してください。'));
 		return;
 	}
 	const pinned = saved.repos.filter(r => r.pinned);
@@ -65,8 +67,9 @@ function renderRepos() {
 function repoItem(r: RepoEntry): HTMLElement {
 	const el = h('div', 'repo' + (r.path === saved.current ? ' active' : ''));
 	el.title = r.path;
+	const ssh = isSsh(r.path);
 	const body = h('div', 'body');
-	body.append(h('div', 'name', r.name || baseName(r.path)), h('div', 'sub', r.path));
+	body.append(h('div', 'name', r.name || baseName(r.path)), h('div', 'sub', ssh ? r.path.slice('ssh://'.length) : r.path));
 	const actions = h('span', 'actions');
 	const action = (text: string, title: string, run: () => void, cls = '') => {
 		const b = h('button', cls, text);
@@ -79,10 +82,13 @@ function repoItem(r: RepoEntry): HTMLElement {
 	action(r.pinned ? '★' : '☆', r.pinned ? 'お気に入りから外す' : 'お気に入りに追加', togglePin, r.pinned ? 'on' : '');
 	action('✎', '表示名を変更', () => renameRepo(r));
 	action('✕', '連携解除(フォルダは削除されません)', () => removeRepo(r), 'rm');
-	el.append(h('span', 'icon', '📁'), body, actions);
+	const icon = h('span', 'icon' + (ssh ? ' ssh' : ''));
+	icon.innerHTML = ssh ? ICON_SERVER : ICON_FOLDER;
+	icon.title = ssh ? 'SSH 先のリポジトリ' : 'この PC のリポジトリ';
+	el.append(icon, body, actions);
 	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
 	el.addEventListener('contextmenu', ev => showMenu(ev, r.name || baseName(r.path), [
-		{ label: 'エクスプローラーで開く', run: () => invoke('open_folder', { path: r.path }).catch(e => toast(errorText(e), true)) },
+		{ label: 'エクスプローラーで開く', disabled: ssh, run: () => invoke('open_folder', { path: r.path }).catch(e => toast(errorText(e), true)) },
 		{ label: 'フルパスをコピー', run: () => navigator.clipboard.writeText(r.path).then(() => toast('フルパスをコピーしました'), e => toast(`コピーできませんでした: ${e}`, true)) },
 		{ label: '表示名を変更…', run: () => renameRepo(r) },
 		{ label: r.pinned ? 'お気に入りから外す' : 'お気に入りに追加', run: togglePin },
@@ -129,6 +135,20 @@ function setupSidebarResize() {
 		};
 		document.addEventListener('mousemove', move);
 		document.addEventListener('mouseup', up);
+	});
+}
+
+const isSsh = (path: string) => path.startsWith('ssh://');
+
+function addRepo() {
+	openAddRepoDialog({
+		addLocal,
+		addedSsh: (host, info) => {
+			saved.hosts = [...saved.hosts.filter(x => x.id !== host.id), host];
+			if (!repoEntry(info.root)) saved.repos.push({ path: info.root });
+			save();
+			openRepo(info.root);
+		},
 	});
 }
 
@@ -653,7 +673,7 @@ async function fetchAll() {
 
 // ---------- 起動 ----------
 
-$('addLocalBtn').addEventListener('click', addLocal);
+$('addRepoBtn').addEventListener('click', addRepo);
 $('sidebarToggle').addEventListener('click', () => setSidebar(!saved.sidebar));
 $('refreshBtn').addEventListener('click', () => loadHistory(false));
 $('fetchBtn').addEventListener('click', fetchAll);
@@ -715,4 +735,5 @@ renderRemoteToggle();
 renderRepos();
 renderTopbar();
 renderRows();
-if (saved.current) openRepo(saved.current);
+// SSH の接続先を登録してから、前回のリポジトリを開く
+invoke('set_ssh_hosts', { hosts: saved.hosts }).catch(e => toast(String(e), true)).finally(() => { if (saved.current) openRepo(saved.current); });

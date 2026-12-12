@@ -36,7 +36,20 @@ pub trait GitRunner {
 
     /// 環境変数を足して git を実行する
     fn run_env(&self, cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Output, GitError>;
+
+    /// 作業ツリーのファイルを読む。`path` はリポジトリの最上位からのパス
+    fn read_file(&self, cwd: &Path, path: &str) -> Result<Vec<u8>, GitError> {
+        std::fs::read(cwd.join(path)).map_err(|e| GitError::Io { detail: e.to_string() })
+    }
+
+    /// SSH 先のリポジトリか。この PC のファイルやプログラムを使う操作は行えない
+    fn is_remote(&self) -> bool {
+        false
+    }
 }
+
+/// どの git の実行にも付ける引数。機械向けの出力に、日本語のパスのエスケープや色の制御文字が混ざらないようにする(設計書 §1.1)
+pub(crate) const COMMON_ARGS: [&str; 7] = ["-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "--no-pager"];
 
 /// この PC の `git` を実行する
 pub struct LocalGit {
@@ -65,8 +78,7 @@ impl LocalGit {
 
     fn command<S: AsRef<OsStr>>(&self, cwd: &Path, args: &[S]) -> Command {
         let mut cmd = Command::new(&self.program);
-        // 機械向けの出力に、日本語のパスのエスケープや色の制御文字が混ざらないようにする(設計書 §1.1)
-        cmd.args(["-c", "core.quotepath=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "--no-pager"])
+        cmd.args(COMMON_ARGS)
             .args(args)
             .current_dir(cwd)
             // 認証は Git Credential Manager に任せ、端末での入力は待たない

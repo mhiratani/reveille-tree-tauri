@@ -22,7 +22,7 @@ pub struct FileContent {
 pub fn file_at(git: &dyn GitRunner, repo: &Path, rev: Option<&str>, path: &str) -> Result<FileContent, GitError> {
     let bytes = match rev {
         Some(rev) => stdout_bytes(git.run(repo, &["show", &format!("{}:{}", rev, path)])?)?,
-        None => std::fs::read(repo.join(path)).map_err(|e| GitError::Io { detail: e.to_string() })?,
+        None => git.read_file(repo, path)?,
     };
     Ok(decode(&bytes))
 }

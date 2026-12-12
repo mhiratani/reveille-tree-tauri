@@ -47,7 +47,9 @@ export function showDiff(t: DiffTarget) {
 		}
 	});
 	// 未追跡のファイルは比べる相手が無いので、差分エディタでは開けない
-	external.disabled = t.from === null && t.to === null;
+	// SSH 先のリポジトリのファイルは、この PC のツールやエディタでは開けない
+	const remote = t.repo.startsWith('ssh://');
+	external.disabled = remote || (t.from === null && t.to === null);
 	const edit = iconButton(ICON.edit, '既定のエディタで開く', async () => {
 		try {
 			await invoke('open_in_editor', { repo: t.repo, path: t.path });
@@ -55,6 +57,7 @@ export function showDiff(t: DiffTarget) {
 			toast(errorText(e), true);
 		}
 	});
+	edit.disabled = remote;
 	const closeBtn = iconButton(ICON.close, '閉じる(Esc)', () => close());
 	head.append(title, sub, whole, external, edit, closeBtn);
 	box.append(head, content);

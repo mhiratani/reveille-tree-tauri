@@ -20,6 +20,10 @@ export function errorText(e: unknown): string {
 		case 'failed': case 'conflict': return g.stderr;
 		case 'parse': case 'io': return g.detail;
 		case 'diffToolNotConfigured': return '差分エディタが設定されていません。';
+		case 'sshFailed': return `SSH でつながりませんでした: ${g.detail}`;
+		case 'remoteGitNotFound': return 'つながりましたが、SSH 先に git が見つかりません。';
+		case 'notSupportedOverSsh': return 'SSH 先のリポジトリでは、この操作は行えません。';
+		case 'invalidInput': return g.detail;
 		default: return e instanceof Error ? e.message : String(e);
 	}
 }

@@ -14,6 +14,7 @@ mod ops;
 mod refs;
 mod repo;
 mod runner;
+mod ssh;
 mod stash;
 
 pub use error::GitError;
@@ -29,4 +30,5 @@ pub use ops::*;
 pub use refs::{list_branch_summaries, list_refs, Branch, BranchSummary, Refs, Remote, RemoteBranch, Tag};
 pub use repo::open_repo;
 pub use runner::{GitRunner, GitVersion, LocalGit, MIN_GIT_VERSION};
+pub use ssh::{cd_target, parse_ssh_repo, sh_quote, ssh_args, ssh_repo_key, SshGit, SshHost, SSH_PREFIX};
 pub use stash::{list_stashes, Stash};

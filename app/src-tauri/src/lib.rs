@@ -12,6 +12,9 @@ pub fn run() {
         .manage(watch::RepoWatcher::default())
         .invoke_handler(tauri::generate_handler![
             commands::open_repo,
+            commands::set_ssh_hosts,
+            commands::add_ssh_repo,
+            commands::list_ssh_config_hosts,
             commands::list_refs,
             commands::list_branch_summaries,
             commands::list_commits,
