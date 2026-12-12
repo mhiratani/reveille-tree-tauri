@@ -20,7 +20,7 @@ export interface DetailsHost {
 	select(hash: string): void;
 	refLabels(hash: string): HTMLElement[];
 	close(): void;
-	/** 高さが変わったのでグラフを描き直す */
+	/** 詳細の高さが変わったのでグラフを描き直す */
 	relayout(): void;
 }
 
@@ -75,25 +75,38 @@ export function setupDetails(h0: DetailsHost) {
 	sideEl.append(sideButton(ICON.close, '閉じる(Esc)', () => host.close()), h('span', 'gap'), treeBtn, listBtn);
 	setView(view);
 
-	const saved = Number(localStorage.getItem('revitree.detailsHeight'));
-	if (saved > 0) detailsEl.style.height = `${saved}px`;
+	// 高さは中身に合わせ、上限だけを決める。下端のドラッグで上限を変えて保存する
+	const saved = Number(localStorage.getItem('revitree.detailsMaxHeight'));
+	if (saved > 0) detailsEl.style.setProperty('--dt-max', `${saved}px`);
 	resizer.addEventListener('mousedown', ev => {
 		ev.preventDefault();
 		const startY = ev.clientY;
 		const startH = detailsEl.getBoundingClientRect().height;
+		let max = startH;
 		const move = (e: MouseEvent) => {
-			detailsEl.style.height = `${Math.min(window.innerHeight * .8, Math.max(140, startH + e.clientY - startY))}px`;
-			host.relayout();
+			max = Math.round(Math.min(window.innerHeight * .8, Math.max(96, startH + e.clientY - startY)));
+			detailsEl.style.setProperty('--dt-max', `${max}px`);
 		};
 		const up = () => {
 			document.removeEventListener('mousemove', move);
 			document.removeEventListener('mouseup', up);
-			localStorage.setItem('revitree.detailsHeight', String(Math.round(detailsEl.getBoundingClientRect().height)));
+			localStorage.setItem('revitree.detailsMaxHeight', String(max));
 		};
 		document.addEventListener('mousemove', move);
 		document.addEventListener('mouseup', up);
 	});
 }
+
+// 中身を読み込んだり上限を変えたりして高さが変わったら、下の行のグラフをずらし直す
+let pending = false;
+new ResizeObserver(() => {
+	if (pending || !host) return;
+	pending = true;
+	requestAnimationFrame(() => {
+		pending = false;
+		if (detailsEl.isConnected) host.relayout();
+	});
+}).observe(detailsEl);
 
 export function closeDetails() {
 	token++;
