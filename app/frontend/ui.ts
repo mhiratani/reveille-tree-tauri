@@ -101,3 +101,39 @@ export function openSettings(section: 'diffTool') {
 	const what = { diffTool: '差分エディタ' }[section];
 	toast(`${what}の設定ダイアログは準備中です。いまは Git の diff.guitool か diff.tool を設定してください。`, true);
 }
+
+/** 確認と入力のダイアログの共通部分。OK で `value()` の値、キャンセル・Esc で null を返す */
+function ask<T>(title: string, body: HTMLElement[], okLabel: string, value: () => T, danger = false): Promise<T | null> {
+	return new Promise(resolve => {
+		const box = h('div', 'modal dialog');
+		const cancel = h('button', '', 'キャンセル');
+		const ok = h('button', danger ? 'danger' : 'primary', okLabel);
+		const buttons = h('div', 'buttons');
+		buttons.append(cancel, ok);
+		box.append(h('h3', '', title), ...body, buttons);
+		let result: T | null = null;
+		const close = modal(box, () => resolve(result));
+		cancel.addEventListener('click', close);
+		ok.addEventListener('click', () => { result = value(); close(); });
+		box.addEventListener('keydown', ev => {
+			if (ev.key === 'Enter' && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); ok.click(); }
+		});
+		const input = box.querySelector('input');
+		(input ?? ok).focus();
+		input?.select();
+	});
+}
+
+/** はい・いいえを聞く。`okLabel` は操作を表す語にする(例:「一覧から外す」) */
+export async function confirmDialog(title: string, message: string, okLabel: string, danger = false): Promise<boolean> {
+	return (await ask(title, [h('p', 'msg', message)], okLabel, () => true, danger)) === true;
+}
+
+/** 1行の文字を入力してもらう。空にして OK したときも、その空の文字を返す */
+export function inputDialog(title: string, label: string, initial: string, okLabel: string): Promise<string | null> {
+	const input = h('input');
+	input.value = initial;
+	const field = h('label', 'field');
+	field.append(h('span', '', label), input);
+	return ask(title, [field], okLabel, () => input.value);
+}

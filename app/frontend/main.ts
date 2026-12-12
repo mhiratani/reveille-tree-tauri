@@ -10,7 +10,7 @@ import type { RepoInfo } from '../../bindings/RepoInfo';
 import type { Row } from '../../bindings/Row';
 import { filterLabel, openBranchDialog } from './branchDialog';
 import { closeDetails, detailsEl, type Selection, setupDetails, showDetails } from './details';
-import { $, baseName, errorText, formatTime, h, toast } from './ui';
+import { $, baseName, confirmDialog, errorText, formatTime, h, inputDialog, toast } from './ui';
 
 const PAGE = 300;
 const ROW_H = 24;
@@ -20,9 +20,13 @@ const COLORS = ['#7464f0', '#3fa9f5', '#f08a5d', '#2bb673', '#e5536b', '#b27cf8'
 
 // ---------- 保存する状態 ----------
 
+/** 一覧のリポジトリ。`name` は利用者が付けた表示名(無ければフォルダ名) */
+interface RepoEntry { path: string; name?: string; pinned?: boolean }
 /** `hideRemotes` はリモートブランチを隠しているリポジトリ。表示の切り替えはリポジトリごとに覚える */
-interface Saved { repos: string[]; current: string | null; hideRemotes: string[]; sidebar: boolean }
-const saved: Saved = { repos: [], current: null, hideRemotes: [], sidebar: true, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
+interface Saved { repos: RepoEntry[]; current: string | null; hideRemotes: string[]; sidebar: boolean; sideWidth: number }
+const saved: Saved = { repos: [], current: null, hideRemotes: [], sidebar: true, sideWidth: 0, ...JSON.parse(localStorage.getItem('revitree') ?? '{}') };
+// 以前はパスの文字列だけを保存していた
+saved.repos = saved.repos.map(r => typeof r === 'string' ? { path: r } : r);
 const showRemotes = () => !!repo && !saved.hideRemotes.includes(repo.root);
 const save = () => localStorage.setItem('revitree', JSON.stringify(saved));
 
@@ -43,22 +47,78 @@ let compareWith: string | null = null;
 function renderRepos() {
 	const list = $('repoList');
 	list.replaceChildren();
-	for (const path of saved.repos) {
-		const el = document.createElement('div');
-		el.className = 'repo' + (path === saved.current ? ' active' : '');
-		el.innerHTML = '<span class="icon">📁</span><div class="body"><div class="name"></div><div class="sub"></div></div><button class="rm" title="一覧から外す">✕</button>';
-		el.querySelector('.name')!.textContent = baseName(path);
-		el.querySelector('.sub')!.textContent = path;
-		el.addEventListener('click', () => openRepo(path));
-		el.querySelector('.rm')!.addEventListener('click', ev => {
-			ev.stopPropagation();
-			saved.repos = saved.repos.filter(p => p !== path);
-			if (saved.current === path) closeRepo();
-			save();
-			renderRepos();
-		});
-		list.append(el);
+	if (!saved.repos.length) {
+		list.append(h('div', 'empty', 'リポジトリが登録されていません。上の「＋ フォルダ」から追加してください。'));
+		return;
 	}
+	const pinned = saved.repos.filter(r => r.pinned);
+	const others = saved.repos.filter(r => !r.pinned);
+	if (pinned.length) {
+		list.append(h('div', 'group', 'ピン留め'), ...pinned.map(repoItem));
+		if (others.length) list.append(h('div', 'group', 'すべて'));
+	}
+	list.append(...others.map(repoItem));
+}
+
+function repoItem(r: RepoEntry): HTMLElement {
+	const el = h('div', 'repo' + (r.path === saved.current ? ' active' : ''));
+	el.title = r.path;
+	const body = h('div', 'body');
+	body.append(h('div', 'name', r.name || baseName(r.path)), h('div', 'sub', r.path));
+	const actions = h('span', 'actions');
+	const action = (text: string, title: string, run: () => void, cls = '') => {
+		const b = h('button', cls, text);
+		b.type = 'button';
+		b.title = title;
+		b.addEventListener('click', ev => { ev.stopPropagation(); run(); });
+		actions.append(b);
+	};
+	action(r.pinned ? '★' : '☆', r.pinned ? 'ピン留めを外す' : 'ピン留め', () => { r.pinned = !r.pinned; save(); renderRepos(); }, r.pinned ? 'on' : '');
+	action('✎', '表示名を変更', () => renameRepo(r));
+	action('✕', '一覧から外す(フォルダは削除されません)', () => removeRepo(r), 'rm');
+	el.append(h('span', 'icon', '📁'), body, actions);
+	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
+	return el;
+}
+
+async function renameRepo(r: RepoEntry) {
+	const name = await inputDialog('表示名を変更', '一覧に出す名前(空にするとフォルダ名に戻ります)', r.name || baseName(r.path), '変更');
+	if (name === null) return;
+	r.name = name.trim() || undefined;
+	save();
+	renderRepos();
+	if (r.path === saved.current) renderTopbar();
+}
+
+async function removeRepo(r: RepoEntry) {
+	const ok = await confirmDialog('一覧から外す', `「${r.name || baseName(r.path)}」を ReViTree の一覧から外します。\nフォルダやリポジトリ自体は削除されません。`, '一覧から外す', true);
+	if (!ok) return;
+	saved.repos = saved.repos.filter(x => x.path !== r.path);
+	if (saved.current === r.path) closeRepo();
+	save();
+	renderRepos();
+}
+
+const repoEntry = (path: string) => saved.repos.find(r => r.path === path);
+
+/** サイドバーの右端をドラッグして幅を変える。幅は保存して次回も使う */
+function setupSidebarResize() {
+	const side = $('sidebar');
+	if (saved.sideWidth >= 160) side.style.width = `${saved.sideWidth}px`;
+	$('sideResizer').addEventListener('mousedown', down => {
+		down.preventDefault();
+		$('sideResizer').classList.add('drag');
+		const move = (e: MouseEvent) => { side.style.width = `${Math.max(160, Math.min(e.clientX, window.innerWidth * .6))}px`; };
+		const up = () => {
+			document.removeEventListener('mousemove', move);
+			document.removeEventListener('mouseup', up);
+			$('sideResizer').classList.remove('drag');
+			saved.sideWidth = Math.round(side.getBoundingClientRect().width);
+			save();
+		};
+		document.addEventListener('mousemove', move);
+		document.addEventListener('mouseup', up);
+	});
 }
 
 async function addLocal() {
@@ -66,7 +126,7 @@ async function addLocal() {
 	if (typeof dir !== 'string') return;
 	try {
 		const info = await invoke<RepoInfo>('open_repo', { path: dir });
-		if (!saved.repos.includes(info.root)) saved.repos.push(info.root);
+		if (!repoEntry(info.root)) saved.repos.push({ path: info.root });
 		save();
 		await openRepo(info.root);
 	} catch (e) {
@@ -84,7 +144,7 @@ function setSidebar(open: boolean) {
 // ---------- トップバー ----------
 
 function renderTopbar() {
-	$('repoName').textContent = repo ? baseName(repo.root) : 'ReViTree';
+	$('repoName').textContent = repo ? (repoEntry(repo.root)?.name || baseName(repo.root)) : 'ReViTree';
 	const el = $('headBranch');
 	el.hidden = !repo;
 	$('switchBranchBtn').hidden = !repo;
@@ -534,6 +594,7 @@ listen<string>('repo-changed', ev => {
 });
 
 setSidebar(saved.sidebar);
+setupSidebarResize();
 setupDetails({
 	repo: () => repo?.root ?? null,
 	select: (hash: string) => select(hash, true),

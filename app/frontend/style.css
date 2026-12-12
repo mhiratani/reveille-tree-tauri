@@ -64,7 +64,9 @@ select:focus { outline: none; border-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 #sidebar { width: 260px; min-width: 160px; background: var(--side-bg); display: flex; flex-direction: column; border-right: 1px solid var(--border); }
-#sidebar.collapsed { display: none; }
+#sidebar.collapsed, #sidebar.collapsed + #sideResizer { display: none; }
+#sideResizer { width: 4px; margin-left: -2px; cursor: col-resize; z-index: 5; }
+#sideResizer:hover, #sideResizer.drag { background: var(--accent); opacity: .5; }
 #sidebarHeader { display: flex; align-items: center; gap: 6px; padding: 10px 8px 8px 14px; }
 #sidebarHeader .title { flex: 1; font-weight: 700; letter-spacing: .02em; }
 #sidebarHeader button { padding: 2px 10px; font-size: 12px; }
@@ -77,9 +79,14 @@ select:focus { outline: none; border-color: var(--accent); }
 .repo .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo.active .name { font-weight: 600; }
 .repo .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
-.repo .rm { display: none; border: none; background: transparent; padding: 0 4px; color: var(--muted); }
-.repo:hover .rm { display: block; }
-.repo .rm:hover { color: var(--danger); }
+.repo .actions { display: none; gap: 2px; }
+.repo:hover .actions { display: flex; }
+.repo .actions button { border: none; background: transparent; padding: 0 4px; font-size: 13px; color: var(--muted); }
+.repo .actions button:hover { color: var(--accent); }
+.repo .actions button.on { color: #e0b030; }
+.repo .actions button.rm:hover { color: var(--danger); }
+.group { margin: 12px 6px 4px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; }
+.empty { color: var(--muted); padding: 12px; line-height: 1.7; }
 
 #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* トップバー:リポジトリ名と現在のブランチ */
@@ -255,3 +262,16 @@ table.diff tr.skip td { color: var(--muted); background: var(--side-bg); text-al
 .br-filter { flex: none; width: 28px; height: 28px; opacity: 0; }
 .br-row:hover .br-filter, .br-filter.on { opacity: 1; }
 .br-filter.on { color: var(--accent); background: rgba(var(--tint), .16); }
+
+/* 確認と入力のダイアログ */
+.dialog { width: min(440px, 92vw); padding: 18px 20px 16px; }
+.dialog h3 { margin: 0 0 12px; font-size: 15px; }
+.dialog .msg { margin: 0; white-space: pre-wrap; line-height: 1.7; }
+.dialog .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.dialog .field input { font: 13px inherit; color: var(--fg); background: var(--input-bg); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
+.dialog .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--tint), .18); }
+.dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+button.primary { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 2px 8px rgba(116, 100, 240, .35); }
+button.primary:hover { color: #fff; box-shadow: 0 4px 14px rgba(116, 100, 240, .45); }
+button.danger { background: var(--danger); border-color: transparent; color: #fff; }
+button.danger:hover { color: #fff; filter: brightness(1.05); }
