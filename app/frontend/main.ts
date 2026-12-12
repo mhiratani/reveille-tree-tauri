@@ -277,6 +277,8 @@ function renderRows() {
 		if (key === selected || key === compareWith) el.classList.add('selected');
 		el.addEventListener('click', ev => {
 			if (ev.ctrlKey && selected && selected !== key) compare(key);
+			// 開いている行をもう一度クリックしたら閉じる
+			else if (!ev.ctrlKey && key === selected && !compareWith) unselect();
 			else select(key);
 		});
 		frag.append(el);
