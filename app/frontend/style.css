@@ -377,7 +377,7 @@ button.danger:hover { color: #fff; filter: brightness(1.05); }
 .sd-number .sd-control { width: 120px; }
 .sd-control select, .sd-control input[type=text], .sd-control input[type=number] { width: 100%; font: inherit; color: var(--fg); background: var(--input-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; }
 .sd-control select:focus, .sd-control input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--tint), .18); }
-.sd-font { width: 100%; }
+.sd-font, .sd-tool { width: 100%; }
 .sd-font-preview { margin-top: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 label.sd-switch { position: relative; display: inline-block; width: 36px; height: 20px; cursor: pointer; }
 .sd-switch input { position: absolute; opacity: 0; width: 0; height: 0; }

@@ -440,8 +440,15 @@ pub fn write_git_config(s: State<Git>, repo: Option<String>, scope: ConfigScope,
     revitree_git::write_config(g.get(), &p, scope, &changes)
 }
 
-/// この PC の Git が知っている差分ツール(FR-DT-15)
+/// この PC の Git が知っている差分ツール(FR-DT-15)。
+/// `difftool --tool-help` はツールごとに実行ファイルを探すので、1分を超えることがある。一度調べたら使い回す
 #[tauri::command(async)]
 pub fn list_diff_tools(s: State<Git>) -> Result<Vec<DiffTool>, GitError> {
-    revitree_git::list_diff_tools(s.local()?, &std::env::temp_dir())
+    static TOOLS: Mutex<Option<Vec<DiffTool>>> = Mutex::new(None);
+    if let Some(tools) = TOOLS.lock().unwrap().as_ref() {
+        return Ok(tools.clone());
+    }
+    let tools = revitree_git::list_diff_tools(s.local()?, &std::env::temp_dir())?;
+    *TOOLS.lock().unwrap() = Some(tools.clone());
+    Ok(tools)
 }

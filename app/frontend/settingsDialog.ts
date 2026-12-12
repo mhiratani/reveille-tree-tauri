@@ -57,7 +57,9 @@ export async function openSettingsDialog(t: SettingsTarget) {
 	// ---------- 読み込み ----------
 	const stored: Record<Scope, ConfigMap> = { global: {}, local: {} };
 	let effective: ConfigMap = {};
-	let tools: DiffTool[] = [];
+	/** 差分ツールの一覧。調べるのに時間がかかるので、画面を出してから後で差し込む */
+	let tools: DiffTool[] | null = null;
+	const toolSlots: (() => void)[] = [];
 	const loadGit = async () => {
 		const [g, l, e] = await Promise.all([
 			invoke<ConfigMap>('read_git_config', { repo: null, scope: 'global' }),
@@ -69,7 +71,7 @@ export async function openSettingsDialog(t: SettingsTarget) {
 		effective = e;
 	};
 	try {
-		await Promise.all([loadGit(), invoke<DiffTool[]>('list_diff_tools').then(x => { tools = x; }).catch(() => { })]);
+		await loadGit();
 	} catch (e) {
 		toast(errorText(e), true);
 		close();
@@ -151,9 +153,18 @@ export async function openSettingsDialog(t: SettingsTarget) {
 			case 'select':
 				return select(value, [['', unset], ...item.options!], set);
 			case 'difftool': {
-				const ok = tools.filter(x => x.available).map(x => [x.name, `${x.name}  ${x.description}`] as [string, string]);
-				const ng = tools.filter(x => !x.available).map(x => [x.name, `${x.name}(この PC に見つからない)`] as [string, string]);
-				return select(value, [['', unset], ...ok, ...ng], set);
+				const slot = h('div', 'sd-tool');
+				const build = () => {
+					const v = gitValue(scope, item.key);
+					const ok = (tools ?? []).filter(x => x.available).map(x => [x.name, `${x.name}  ${x.description}`] as [string, string]);
+					const ng = (tools ?? []).filter(x => !x.available).map(x => [x.name, `${x.name}(この PC に見つからない)`] as [string, string]);
+					const s = select(v, [['', unset], ...ok, ...ng], set);
+					slot.replaceChildren(s);
+					if (!tools) slot.append(h('div', 'sd-hint', 'この PC にあるツールを調べています…'));
+				};
+				build();
+				toolSlots.push(build);
+				return slot;
 			}
 		}
 	};
@@ -233,6 +244,7 @@ export async function openSettingsDialog(t: SettingsTarget) {
 	const head = h('header', 'sd-head');
 	const foot = h('footer', 'sd-foot');
 	const render = () => {
+		toolSlots.length = 0;
 		head.replaceChildren(h('h3', '', '設定'), segmented<'git' | 'app'>([['git', 'Git の設定'], ['app', 'アプリの設定']], mainTab, v => { mainTab = v; render(); }, 'sd-main'));
 		const keepScroll = body.scrollTop;
 		body.replaceChildren();
@@ -305,6 +317,9 @@ export async function openSettingsDialog(t: SettingsTarget) {
 
 	box.append(head, body, err, foot);
 	render();
+	invoke<DiffTool[]>('list_diff_tools').then(x => { tools = x; }).catch(() => { tools = []; }).finally(() => {
+		for (const build of toolSlots) build();
+	});
 	if (t.focus === 'diffTool') {
 		const target = body.querySelector<HTMLElement>('.sd-difftool');
 		target?.classList.add('sd-focus');
