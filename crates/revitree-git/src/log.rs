@@ -122,26 +122,39 @@ pub enum RowItem {
     Stash { stash: Stash },
 }
 
+/// 続きのページへ引き継ぐもの(`CommitPage.cursor` の中身)。続きのページで Git に同じことを聞き直さない
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Cursor {
+    /// ページの最後の行で使っていた列
+    graph: GraphState,
+    /// HEAD がコミットを指しているか(`log` に HEAD を渡すか)
+    head: bool,
+    /// まだ置いていないスタッシュ
+    stashes: Vec<Stash>,
+}
+
 /// 履歴をグラフと一緒に1ページ分読む(設計書 §3 `list_commits`、FR-HS-01、03〜11、17、18)
 pub fn list_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Result<CommitPage, GitError> {
-    let start = match &q.cursor {
-        Some(c) => serde_json::from_str::<GraphState>(c).map_err(|e| GitError::Parse { detail: format!("cursor: {}", e) })?,
-        None => GraphState::default(),
-    };
-    let (commits, has_more) = read_commits(git, repo, q)?;
     let mut items: Vec<(RowItem, String, Vec<String>, bool)> = vec![];
-    // 未コミットの変更は最初のページの先頭に置き、HEAD へつなぐ
-    if q.working_changes && q.skip == 0 && q.cursor.is_none() {
-        let head = git.run(repo, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
-        if head.status.success() {
-            let head = stdout_of(head)?.trim().to_string();
-            let count = status_files(git, repo, q.untracked)?.len();
-            if count > 0 {
-                items.push((RowItem::WorkingChanges { file_count: count as u32 }, "*working*".into(), vec![head], true));
+    let start = match &q.cursor {
+        Some(c) => serde_json::from_str::<Cursor>(c).map_err(|e| GitError::Parse { detail: format!("cursor: {}", e) })?,
+        None => {
+            // 最初のページだけ、HEAD とスタッシュを調べる
+            let head = git.run(repo, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?;
+            let head = if head.status.success() { Some(stdout_of(head)?.trim().to_string()) } else { None };
+            // 未コミットの変更は最初のページの先頭に置き、HEAD へつなぐ
+            if let (true, 0, Some(hash)) = (q.working_changes, q.skip, &head) {
+                let count = status_files(git, repo, q.untracked)?.len();
+                if count > 0 {
+                    items.push((RowItem::WorkingChanges { file_count: count as u32 }, "*working*".into(), vec![hash.clone()], true));
+                }
             }
+            let stashes = if q.stashes { list_stashes(git, repo)? } else { vec![] };
+            Cursor { graph: GraphState::default(), head: head.is_some(), stashes }
         }
-    }
-    let mut stashes = if q.stashes { list_stashes(git, repo)? } else { vec![] };
+    };
+    let (commits, has_more) = read_commits(git, repo, q, start.head)?;
+    let mut stashes = start.stashes;
     // 読んだ件数より1件多く読んでいる。その1件は、最後の行から次の行への線の行き先を決めるためにだけ使う
     let mut cut = 0;
     for (i, commit) in commits.into_iter().enumerate() {
@@ -161,15 +174,23 @@ pub fn list_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Result<Co
     if !has_more {
         cut = items.len();
     }
+    // 続きの1件目(このページに出さない行)の上に置いたスタッシュは、続きのページで置く
+    let mut later: Vec<Stash> = items[cut..].iter().filter_map(|(item, _, _, _)| match item { RowItem::Stash { stash } => Some(stash.clone()), _ => None }).collect();
+    later.extend(stashes);
     let nodes: Vec<Node> = items.iter().map(|(_, id, parents, dashed)| Node { id, parents, dashed: *dashed }).collect();
-    let (cells, end) = layout(&nodes, start, cut);
-    let cursor = if has_more { Some(serde_json::to_string(&end).map_err(|e| GitError::Parse { detail: e.to_string() })?) } else { None };
+    let (cells, end) = layout(&nodes, start.graph, cut);
+    let cursor = if has_more {
+        let next = Cursor { graph: end, head: start.head, stashes: later };
+        Some(serde_json::to_string(&next).map_err(|e| GitError::Parse { detail: e.to_string() })?)
+    } else {
+        None
+    };
     let rows = items.into_iter().zip(cells).map(|((item, _, _, _), graph)| Row { item, graph }).collect();
     Ok(CommitPage { rows, has_more, cursor })
 }
 
-/// 条件に合うコミットを `max_count` 件と、続きがあるかを返す。続きがあれば、その1件目も末尾に付けて返す
-pub(crate) fn read_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Result<(Vec<Commit>, bool), GitError> {
+/// 条件に合うコミットを `max_count` 件と、続きがあるかを返す。続きがあれば、その1件目も末尾に付けて返す。`head` なら HEAD からも読む
+pub(crate) fn read_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery, head: bool) -> Result<(Vec<Commit>, bool), GitError> {
     // 1件のコミットは 0x1e で始まり、項目は NUL で区切る(メッセージに NUL は入らない)
     let names = if q.mailmap { "%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct" } else { "%an%x00%ae%x00%at%x00%cn%x00%ce%x00%ct" };
     let sig = if q.signature { "%G?" } else { "" };
@@ -195,7 +216,7 @@ pub(crate) fn read_commits(git: &dyn GitRunner, repo: &Path, q: &LogQuery) -> Re
             args.push("--reflog".into());
         }
         // HEAD が切り離されていても表示する。まだコミットがなければ渡さない(渡すと失敗する)
-        if git.run(repo, &["rev-parse", "-q", "--verify", "HEAD^{commit}"])?.status.success() {
+        if head {
             args.push("HEAD".into());
         }
     } else {

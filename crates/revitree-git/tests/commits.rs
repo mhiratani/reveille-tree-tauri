@@ -128,3 +128,53 @@ fn 名前の変更と未追跡のファイル() {
     assert!(files.iter().any(|f| f.kind == ChangeKind::Untracked && f.path == "未追跡.txt"));
     assert!(!working_changes(&git_, d, false).unwrap().iter().any(|f| f.kind == ChangeKind::Untracked));
 }
+
+/// 実行した git のサブコマンドを覚える
+struct Recording {
+    inner: LocalGit,
+    calls: std::cell::RefCell<Vec<String>>,
+}
+
+impl revitree_git::GitRunner for Recording {
+    fn run_env(&self, cwd: &std::path::Path, args: &[&str], env: &[(&str, &str)]) -> Result<std::process::Output, revitree_git::GitError> {
+        self.calls.borrow_mut().push(args.first().unwrap_or(&"").to_string());
+        self.inner.run_env(cwd, args, env)
+    }
+}
+
+#[test]
+fn 続きのページは_log_だけを実行し_境目のスタッシュも出る() {
+    let dir = new_repo();
+    let d = dir.path();
+    // c1〜c4 のそれぞれを元にしたスタッシュを作る
+    for i in 1..=4 {
+        commit(d, "a.txt", &format!("c{}", i));
+        std::fs::write(d.join("a.txt"), format!("s{}", i)).unwrap();
+        git(d, &["stash", "push", "-q", "-m", &format!("s{}", i)]);
+    }
+    commit(d, "a.txt", "c5");
+    std::fs::write(d.join("a.txt"), "working").unwrap();
+    let g = Recording { inner: LocalGit::new().unwrap(), calls: Default::default() };
+    let whole = list_commits(&g, d, &query(100)).unwrap();
+    assert_eq!(whole.rows.iter().filter(|r| matches!(r.item, RowItem::Stash { .. })).count(), 4);
+    for size in 1..=3 {
+        let mut rows = vec![];
+        let mut q = query(size);
+        let mut first = true;
+        loop {
+            g.calls.borrow_mut().clear();
+            let page = list_commits(&g, d, &q).unwrap();
+            if !first {
+                assert_eq!(*g.calls.borrow(), vec!["log"], "{} 件ずつ", size);
+            }
+            first = false;
+            rows.extend(page.rows.clone());
+            if !page.has_more {
+                break;
+            }
+            q.skip += size;
+            q.cursor = page.cursor.clone();
+        }
+        assert_eq!(rows, whole.rows, "{} 件ずつ", size);
+    }
+}

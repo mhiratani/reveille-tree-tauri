@@ -116,7 +116,7 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | `GraphCell` | `column`, `color`, `lines` | 丸を置く列、色の番号、この行から次の行へ引く線 |
 | `GraphLine` | `from`, `to`, `color`, `dashed` | この行の列 `from` から次の行の列 `to` への線。未コミットの変更とスタッシュをつなぐ線は `dashed` |
 
-`cursor` は、ページの最後の行で使っていた列の状態を表す。画面は中身を解釈せず、そのまま次の呼び出しに渡す。
+`cursor` は、ページの最後の行で使っていた列の状態と、最初のページで調べた HEAD の有無・まだ置いていないスタッシュを表す。画面は中身を解釈せず、そのまま次の呼び出しに渡す。
 
 ### 2.5 エラー
 
@@ -142,7 +142,7 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | `open_repo` | `path` | `RepoInfo` | `rev-parse --show-toplevel`、`symbolic-ref -q HEAD` | FR-RP-01 |
 | `list_refs` | `repo` | `Refs` | `for-each-ref --format=...`、`remote -v` | FR-HS-02、FR-HS-06 |
 | `list_branch_summaries` | `repo` | `BranchSummary` の一覧（最後のコミットが新しい順。リモートの HEAD は除く） | `for-each-ref --sort=-committerdate refs/heads refs/remotes` | FR-BR-02、FR-BR-03 |
-| `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
+| `list_commits` | `repo`, `LogQuery` | `CommitPage` | `log --format=...`。最初のページ（`cursor` が null）だけ `rev-parse -q --verify HEAD^{commit}`、`stash list`、`status` | FR-HS-01、03〜11、17、18 |
 | `list_stashes` | `repo` | `Stash` の一覧 | `stash list --format=...` | FR-HS-03 |
 | `working_changes` | `repo`, `includeUntracked` | `FileChange` の一覧 | `status --porcelain=v1 -z`、行数は `diff -M --numstat -z HEAD`（HEAD が無ければ数えない） | FR-HS-04、FR-DT-03 |
 | `commit_details` | `repo`, `hash`, `mailmap`, `signature` | `CommitDetails`。`files` は最初の親との差 | `show -s --format=...`、`diff-tree -r -M -z --name-status`、行数は `--numstat` | FR-DT-01 |
@@ -241,7 +241,8 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | 未追跡のファイルを含むスタッシュ | `stash_push` と `stash_pop` で未追跡のファイルも戻る |
 | 競合するマージ | `GitError::Conflict` が返る |
 | `git` が無い環境 | `GitError::GitNotFound` が返る |
-| 枝分かれとマージの多い履歴 | 1ページで読んだグラフと、`cursor` で何ページかに分けて読んだグラフが同じになる |
+| 枝分かれとマージの多い履歴 | 1ページで読んだグラフと、`cursor` で何ページかに分けて読んだグラフが同じになる。ページの境目のコミットに付いたスタッシュも、続きのページに出る |
+| 続きのページ | `cursor` を渡すと `log` だけを実行する |
 | 認証が要る HTTPS のリモート | アプリから `fetch` したとき Git Credential Manager のウィンドウが出て、入力後に続きが動く（手で確かめる） |
 
 ## 7. 未決事項

@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::runner::stdout_of;
 use crate::{GitError, GitRunner};
 
 /// スタッシュ(設計書 §2.2)。`index` は `stash@{n}` の n、`base_hash` は元にしたコミット
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Stash {
