@@ -1,4 +1,4 @@
-// ブランチの一覧(FR-BR-02、FR-BR-03、FR-HS-05)。最後のコミットを添えて新しい順に並べ、クリックで切り替える
+// ブランチの一覧(FR-BR-02、FR-BR-03、FR-HS-05)。最後のコミットを添えて新しい順に並べ(main と master は先頭に固定)、クリックで切り替える
 import { invoke } from '@tauri-apps/api/core';
 import type { BranchSummary } from '../../bindings/BranchSummary';
 import { errorText, h, iconButton, loadingEl, modal, relativeTime, formatTime, toast } from './ui';
@@ -23,6 +23,9 @@ const ICON = {
 export const filterValue = (b: BranchSummary) => b.remote ? `refs/remotes/${b.remote}/${b.name}` : b.name;
 /** 絞り込みの値を、画面に出す名前にする */
 export const filterLabel = (value: string) => value.replace(/^refs\/remotes\//, '');
+
+/** 一覧の先頭に固定するブランチ。リモートは同じ名前のものをリモートの中で先頭に置く */
+const PINNED = ['main', 'master'];
 
 export function openBranchDialog(host: BranchDialogHost) {
 	const box = h('div', 'modal branch-dialog');
@@ -115,6 +118,7 @@ export function openBranchDialog(host: BranchDialogHost) {
 
 	search.addEventListener('input', render);
 	invoke<BranchSummary[]>('list_branch_summaries', { repo: host.repo })
-		.then(b => { all = b; render(); })
+		// 新しい順を崩さないように、main と master だけを前へ出す(sort は安定)
+		.then(b => { all = [...b].sort((x, y) => Number(PINNED.includes(y.name)) - Number(PINNED.includes(x.name))); render(); })
 		.catch(e => list.replaceChildren(h('div', 'err', errorText(e))));
 }
