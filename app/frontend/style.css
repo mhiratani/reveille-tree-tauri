@@ -98,6 +98,13 @@ select:focus { outline: none; border-color: var(--accent); }
 .repo .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repo.active .name { font-weight: 600; }
 .repo .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.repo .handle { flex: none; width: 22px; height: 28px; margin-right: -4px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--muted); cursor: grab; touch-action: none; opacity: 0; }
+.repo:hover .handle, .repo.dragging .handle { opacity: 1; }
+.repo .handle:hover { color: var(--accent); background: var(--active); }
+#repoList.sorting, #repoList.sorting .repo, #repoList.sorting .handle { cursor: grabbing; }
+#repoList.sorting .repo:not(.dragging):not(.active) { background: none; }
+#repoList.sorting .repo:not(.dragging) .handle { opacity: 0; }
+.repo.dragging { position: relative; z-index: 1; background: var(--active); box-shadow: var(--shadow-soft); }
 .group { margin: 12px 6px 4px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; }
 .empty { color: var(--muted); padding: 12px; line-height: 1.7; }
 

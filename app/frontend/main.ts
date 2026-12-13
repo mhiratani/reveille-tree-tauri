@@ -52,6 +52,8 @@ let compareWith: string | null = null;
 
 // ---------- サイドバー ----------
 
+const ICON_HANDLE = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 6h11M4.5 10h11M4.5 14h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
 function renderRepos() {
 	const list = $('repoList');
 	list.replaceChildren();
@@ -78,7 +80,14 @@ function repoItem(r: RepoEntry): HTMLElement {
 	const icon = h('span', 'icon' + (ssh ? ' ssh' : ''));
 	icon.innerHTML = ssh ? ICON_SERVER : ICON_FOLDER;
 	icon.title = ssh ? 'SSH 先のリポジトリ' : 'この PC のリポジトリ';
-	el.append(icon, body);
+	const handle = h('span', 'handle');
+	handle.innerHTML = ICON_HANDLE;
+	handle.title = 'ドラッグで並べ替える';
+	handle.addEventListener('pointerdown', ev => dragRepo(ev, el));
+	handle.addEventListener('click', ev => ev.stopPropagation());
+	el.dataset.path = r.path;
+	el.dataset.group = r.pinned ? 'pinned' : 'others';
+	el.append(icon, body, handle);
 	el.addEventListener('click', () => { if (r.path !== saved.current) openRepo(r.path); });
 	el.addEventListener('contextmenu', ev => showMenu(ev, r.name || baseName(r.path), [
 		{ label: 'リポジトリの設定…', run: () => { (r.path === saved.current ? Promise.resolve() : openRepo(r.path)).then(() => showSettings('repo')); } },
@@ -90,6 +99,50 @@ function repoItem(r: RepoEntry): HTMLElement {
 		{ label: '連携解除…', danger: true, run: () => removeRepo(r) },
 	]));
 	return el;
+}
+
+/** つまみを掴んでいるあいだ、同じ見出し(お気に入り・すべて)の中で、指の高さに合わせて行を入れ替えていく。離したら並び順を保存する */
+function dragRepo(ev: PointerEvent, el: HTMLElement) {
+	if (ev.button !== 0) return;
+	ev.preventDefault();
+	ev.stopPropagation();
+	const list = $('repoList');
+	const peers = () => [...list.querySelectorAll<HTMLElement>(`.repo[data-group="${el.dataset.group}"]`)];
+	const before = peers().map(x => x.dataset.path).join('\n');
+	el.classList.add('dragging');
+	list.classList.add('sorting');
+	const move = (e: PointerEvent) => {
+		if (e.pointerId !== ev.pointerId || !el.isConnected) return;
+		// 一覧の上下の端に近づいたら、そちらへ流す
+		const box = list.getBoundingClientRect();
+		if (e.clientY < box.top + 32) list.scrollTop -= 12;
+		else if (e.clientY > box.bottom - 32) list.scrollTop += 12;
+		const others = peers().filter(x => x !== el);
+		const next = others.find(x => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+		if (next) { if (el.nextElementSibling !== next) next.before(el); }
+		else if (others.length) others[others.length - 1].after(el);
+	};
+	// 行を DOM の中で動かすと掴みが外れるので、動きと離したことは window で受ける
+	const end = (e: PointerEvent) => {
+		if (e.pointerId !== ev.pointerId) return;
+		window.removeEventListener('pointermove', move);
+		window.removeEventListener('pointerup', end);
+		window.removeEventListener('pointercancel', end);
+		el.classList.remove('dragging');
+		list.classList.remove('sorting');
+		// 離した場所が行の上だと、そのリポジトリを開くクリックになってしまうので、直後のクリックを捨てる
+		const swallow = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+		window.addEventListener('click', swallow, { capture: true, once: true });
+		setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+		if (!el.isConnected || peers().map(x => x.dataset.path).join('\n') === before) return;
+		// 画面の並び(お気に入り、すべての順)をそのまま保存の順にする
+		const order = [...list.querySelectorAll<HTMLElement>('.repo')].map(x => x.dataset.path);
+		saved.repos = order.map(p => repoEntry(p!)).filter((r): r is RepoEntry => !!r);
+		save();
+	};
+	window.addEventListener('pointermove', move);
+	window.addEventListener('pointerup', end);
+	window.addEventListener('pointercancel', end);
 }
 
 async function renameRepo(r: RepoEntry) {
