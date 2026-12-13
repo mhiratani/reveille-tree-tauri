@@ -340,8 +340,27 @@ async function loadHistory(more: boolean) {
 	renderTopbar();
 	renderBranchFilter();
 	renderRows();
-	if (!more) refreshDetails();
+	if (!more) {
+		refreshDetails();
+		if (refs) updateCommitGraph(path, refs);
+	}
 	loadMoreIfNeeded();
+}
+
+/** commit-graph を、リポジトリごとに最後に作ったときの参照の位置(FR-HS-20) */
+const graphWritten = new Map<string, string>();
+let graphWriting = false;
+
+/** 参照が前に作ったときから動いていれば、commit-graph を裏で作り直す。失敗しても履歴は読めるので知らせない */
+function updateCommitGraph(path: string, r: Refs) {
+	if (!setting<boolean>('history.commitGraph') || graphWriting) return;
+	const mark = JSON.stringify([r.head, r.branches.map(b => b.hash), r.remoteBranches.map(b => b.hash), r.tags.map(t => t.hash)]);
+	if (graphWritten.get(path) === mark) return;
+	graphWriting = true;
+	invoke('write_commit_graph', { repo: path })
+		.then(() => { graphWritten.set(path, mark); })
+		.catch(() => {})
+		.finally(() => { graphWriting = false; });
 }
 
 /** 下の端に近づいたら続きを読み込む。読み込んだ行が画面に収まってスクロールできないときも続けて読む */

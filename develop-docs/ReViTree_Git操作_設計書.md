@@ -192,6 +192,7 @@ SSH 先のリポジトリのキーは `ssh://<接続先の識別子>/<リモー�
 | `push_branch` | `name`, `remotes`, `setUpstream`, `force`（`None` / `WithLease` / `Force`） | `push` | FR-BR-08 |
 | `delete_remote_branch` | `remote`, `name` | `push <remote> --delete <name>` | FR-BR-09 |
 | `fetch_into_branch` | `remote`, `name`, `force` | `fetch [-f] <remote> <name>:<name>` | FR-BR-10 |
+| `write_commit_graph` | なし | `commit-graph write --reachable --split --no-progress`。前の commit-graph に無いコミットだけを足す | FR-HS-20 |
 | `pull` | `remote`, `name`, `noFastForward`, `squash`, `squashMessage`, `sign` | `pull --no-rebase`（利用者の `pull.rebase` に関わらずマージで取り込む） | FR-BR-11 |
 | `archive` | `target`, `format`, `output` | `archive` | FR-BR-13 |
 | `add_tag` | `name`, `at`, `annotated`, `message`, `force`, `pushTo`, `sign` | `tag`、`push` | FR-TG-01 |

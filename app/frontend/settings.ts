@@ -47,6 +47,7 @@ export const APP_SETTINGS: AppSection[] = [
 		{ type: 'boolean', key: 'history.dimUnrelated', label: '関係の薄いコミットを薄く表示する', hint: 'マージコミットと、HEAD の祖先でないコミット', def: false },
 		{ type: 'boolean', key: 'history.mailmap', label: '.mailmap で作成者の名前をそろえる', def: false },
 		{ type: 'boolean', key: 'history.signature', label: 'コミットの署名の状態を調べる', hint: '署名の確かめに時間がかかることがある', def: false },
+		{ type: 'boolean', key: 'history.commitGraph', label: '履歴を速く読むための索引(commit-graph)を作る', hint: 'リポジトリの .git の中に作り、ブランチやタグが動いたら足す。Git が gc で作るものと同じ', def: true },
 	] },
 	{ id: 'keys', title: 'ショートカットキー', items: [
 		{ type: 'shortcut', key: 'keys.find', label: '検索', hint: '欄をクリックしてキーを押す。Backspace で使わないにする', def: 'Ctrl+F' },

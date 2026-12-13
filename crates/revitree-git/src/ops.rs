@@ -464,6 +464,11 @@ pub fn restore_file(git: &dyn GitRunner, repo: &Path, rev: &str, path: &str) -> 
     op(git, repo, &["checkout", rev, "--", path])
 }
 
+/// commit-graph を作り、前の commit-graph に無いコミットを足す(FR-HS-20)。並び順を付けた履歴の先頭を、履歴全体をたどらずに読めるようにする
+pub fn write_commit_graph(git: &dyn GitRunner, repo: &Path) -> Result<(), GitError> {
+    op(git, repo, &["commit-graph", "write", "--reachable", "--split", "--no-progress"])
+}
+
 // ---------- リモート ----------
 
 /// フェッチする。`remote` が null ならすべてのリモート(FR-RM-01、FR-RM-02)

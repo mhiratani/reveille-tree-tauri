@@ -41,6 +41,7 @@ pub fn run() {
             commands::push_branch,
             commands::delete_remote_branch,
             commands::fetch_into_branch,
+            commands::write_commit_graph,
             commands::pull,
             commands::archive,
             commands::add_tag,

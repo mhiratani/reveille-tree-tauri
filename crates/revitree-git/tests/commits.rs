@@ -178,3 +178,19 @@ fn 続きのページは_log_だけを実行し_境目のスタッシュも出�
         assert_eq!(rows, whole.rows, "{} 件ずつ", size);
     }
 }
+
+#[test]
+fn commit_graph_を作り_足しても履歴は同じ() {
+    let dir = branchy_repo();
+    let d = dir.path();
+    let g = LocalGit::new().unwrap();
+    let before = list_commits(&g, d, &query(100)).unwrap();
+    revitree_git::write_commit_graph(&g, d).unwrap();
+    assert!(d.join(".git/objects/info/commit-graphs/commit-graph-chain").exists());
+    assert_eq!(list_commits(&g, d, &query(100)).unwrap(), before);
+    // 足しても(変わりがなくても)失敗しない
+    commit(d, "e.txt", "e");
+    revitree_git::write_commit_graph(&g, d).unwrap();
+    revitree_git::write_commit_graph(&g, d).unwrap();
+    assert_eq!(hashes(&list_commits(&g, d, &query(100)).unwrap()).len(), 10);
+}

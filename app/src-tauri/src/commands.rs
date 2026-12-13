@@ -285,6 +285,13 @@ pub fn delete_remote_branch(s: State<Git>, repo: String, remote: String, name: S
     revitree_git::delete_remote_branch(g.get(), &p, &remote, &name)
 }
 
+/// commit-graph を作り、増えたコミットを足す(FR-HS-20)。画面は参照が動いたときに裏で呼ぶ
+#[tauri::command(async)]
+pub fn write_commit_graph(s: State<Git>, repo: String) -> Result<(), GitError> {
+    let (g, p) = resolve(&s, &repo)?;
+    revitree_git::write_commit_graph(g.get(), &p)
+}
+
 #[tauri::command(async)]
 pub fn fetch_into_branch(s: State<Git>, repo: String, remote: String, name: String, force: bool) -> Result<(), GitError> {
     let (g, p) = resolve(&s, &repo)?;
